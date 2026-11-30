@@ -36,7 +36,8 @@ class InternalDiscoveryTLS(unittest.TestCase):
                 cls.tenant_headers.append(self.headers.get("X-Forwarded-Server"))
                 body = json.dumps({"data": {"type": "tenant-info", "attributes": {
                     "tenantId": "AAA_ROOT", "zitadelAuth": True,
-                    "zitadelConfig": {"clients": [{"name": "pca-grafana-pkce",
+                    "zitadelConfig": {"organizationId": "100", "projects": [
+                        {"name": "Analytics", "projectId": "200"}], "clients": [{"name": "pca-grafana-pkce",
                         "appId": "app-id", "clientId": "public-client-id"}]}}}}).encode()
                 self.send_response(302 if cls.redirect else 200)
                 self.send_header("Location", "https://unreachable.invalid/tenant-info")

@@ -60,20 +60,20 @@ case "$DISCOVERY_TEST_SCENARIO" in
         case "$call_count" in
             1) exit 0 ;;
             2) printf '%s\n' 'not a valid client ID' ;;
-            *) printf '%s\n' '{"data":{"type":"tenant-info","attributes":{"tenantId":"AAA_ROOT","zitadelAuth":true,"zitadelConfig":{"clients":[{"name":"pca-grafana-pkce","appId":"app-id","clientId":"public-client-id"}]}}}}' ;;
+            *) printf '%s\n' "$DISCOVERY_VALID_BODY" ;;
         esac
         ;;
     http-error-then-valid)
         if [ "$call_count" -eq 1 ]; then
             exit 22
         fi
-        printf '%s\n' '{"data":{"type":"tenant-info","attributes":{"tenantId":"AAA_ROOT","zitadelAuth":true,"zitadelConfig":{"clients":[{"name":"pca-grafana-pkce","appId":"app-id","clientId":"public-client-id"}]}}}}'
+        printf '%s\n' "$DISCOVERY_VALID_BODY"
         ;;
     oversized-then-valid)
         if [ "$call_count" -eq 1 ]; then
             printf '%131072s' ''
         else
-            printf '%s\n' '{"data":{"type":"tenant-info","attributes":{"tenantId":"AAA_ROOT","zitadelAuth":true,"zitadelConfig":{"clients":[{"name":"pca-grafana-pkce","appId":"app-id","clientId":"public-client-id"}]}}}}'
+            printf '%s\n' "$DISCOVERY_VALID_BODY"
         fi
         ;;
     always-invalid)
@@ -103,7 +103,7 @@ export DISCOVERY_EXPECTED_URL=https://performance.example.test/api/v1/onboarding
 export GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_URL="$DISCOVERY_EXPECTED_URL"
 export GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_HOST=performance.example.test
 export GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_APPLICATION=pca-grafana-pkce
-export DISCOVERY_VALID_BODY='{"data":{"type":"tenant-info","attributes":{"tenantId":"AAA_ROOT","zitadelAuth":true,"zitadelConfig":{"clients":[{"name":"pca-grafana-pkce","appId":"app-id","clientId":"public-client-id"}]}}}}'
+export DISCOVERY_VALID_BODY='{"data":{"type":"tenant-info","attributes":{"tenantId":"AAA_ROOT","zitadelAuth":true,"zitadelConfig":{"organizationId":"100","projects":[{"name":"Analytics","projectId":"200"}],"clients":[{"name":"pca-grafana-pkce","appId":"app-id","clientId":"public-client-id"}]}}}}'
 export GRAFANA_OAUTH_END_SESSION_URL=https://auth.example.test/oidc/v1/end_session
 export GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL=https://performance.example.test/grafana/
 
@@ -158,7 +158,8 @@ for marker in GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_URL \
     GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_HOST \
     GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_APPLICATION \
     GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_TIMEOUT_SECONDS \
-    GRAFANA_OAUTH_END_SESSION_URL GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL; do
+    GRAFANA_OAUTH_END_SESSION_URL GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL \
+    GRAFANA_OAUTH_DEPLOYMENT_ORG_ID GRAFANA_OAUTH_DEPLOYMENT_PROJECT_ID; do
     (
         for setting in ${!GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_@} \
             GRAFANA_OAUTH_END_SESSION_URL GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL; do
@@ -250,14 +251,23 @@ configure_generic_oauth
 [ "$GF_AUTH_GENERIC_OAUTH_SIGNOUT_REDIRECT_URL" = "$expected_signout_redirect_url" ]
 [ "$(< "$DISCOVERY_CALL_COUNT_FILE")" -eq 2 ]
 
-reset_discovery_test
-export GF_AUTH_GENERIC_OAUTH_CLIENT_ID='static:client'
-configure_generic_oauth
-[ "$GF_AUTH_GENERIC_OAUTH_SIGNOUT_REDIRECT_URL" = 'https://auth.example.test/oidc/v1/end_session?client_id=static%3Aclient&post_logout_redirect_uri=https%3A%2F%2Fperformance.example.test%2Fgrafana%2F' ]
-[ ! -s "$DISCOVERY_CALL_COUNT_FILE" ]
+(
+    reset_discovery_test
+    unset GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_URL
+    export GF_AUTH_GENERIC_OAUTH_CLIENT_ID='static:client'
+    if configure_generic_oauth; then
+        echo "Managed static client unexpectedly started without a deployment identity" >&2
+        exit 1
+    fi
+    export GRAFANA_OAUTH_DEPLOYMENT_ORG_ID=100 GRAFANA_OAUTH_DEPLOYMENT_PROJECT_ID=200
+    configure_generic_oauth
+    [ "$GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS" = pca-deployment-member ]
+    [ "$GF_AUTH_GENERIC_OAUTH_SIGNOUT_REDIRECT_URL" = 'https://auth.example.test/oidc/v1/end_session?client_id=static%3Aclient&post_logout_redirect_uri=https%3A%2F%2Fperformance.example.test%2Fgrafana%2F' ]
+    [ ! -s "$DISCOVERY_CALL_COUNT_FILE" ]
+)
 
 reset_discovery_test
-export GF_AUTH_GENERIC_OAUTH_CLIENT_ID=static-client
+export GF_AUTH_GENERIC_OAUTH_CLIENT_ID=public-client-id
 export GRAFANA_OAUTH_END_SESSION_URL=http://auth.example.test/oidc/v1/end_session
 if configure_generic_oauth; then
     echo "Insecure Grafana OAuth end-session URL unexpectedly succeeded" >&2

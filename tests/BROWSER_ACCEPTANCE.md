@@ -50,7 +50,10 @@ Create a private JSON configuration using this shape:
 `grafana_login` is the test identity's immutable Zitadel subject, not its
 display name or Grafana's automatically allocated database ID. The client ID
 is read from root tenant-info; an optional `client_id` expectation can pin a
-known existing client. Use a newly auto-provisioned Viewer test identity.
+known existing client. Use a root organization test user with the exact
+`skylight-admin` grant in the root Analytics project. With mapping OFF, use
+a new Grafana identity to check the Viewer default. With mapping ON, set
+`expected_org_role` to `Admin`.
 DNS cases require both root and child URLs. IP-only cases use the external IP
 on port 443 and the Zitadel issuer on port 3443; they need only the root entry.
 All configuration/state paths are relative to the command's working directory.
@@ -63,8 +66,8 @@ PATH="$PWD/.acceptance/venv/bin:$PATH" make browser-test \
 Each entry uses a new browser context. Assertions check the root redirect
 before OAuth, exact callback/client ID, S256 PKCE, a Secure/HttpOnly root-scoped
 state cookie, completion of the real callback, the expected authenticated
-Grafana identity and Viewer role. Child callbacks must return 404. Provider
-logout is checked last, since it revokes the shared provider fixture session.
+Grafana identity and expected organization role. Child callbacks must return
+404. Provider logout runs last because it revokes the shared fixture session.
 The check requires Grafana API access to return 401, then starts another normal
 OAuth login in the same browser context. It must reach the Zitadel login UI
 with a visible username or password form within 60 seconds, while Grafana API
@@ -75,32 +78,39 @@ This fixture expects Zitadel's built-in login UI; a different login UI requires
 an equivalent credential-form assertion, not a weaker URL-only check.
 Refresh the provider state before rerunning the suite.
 
-## Optional deployment-administrator mapping
+## Deployment-administrator admission and role mapping
 
-Keep the default Viewer matrix above. Qualify the optional mapping separately
-with `grafana.auth.genericOAuth.deploymentAdminRole.enabled: true` and a
-Grafana image/chart containing that feature. Do not reuse local Grafana role
-assignments as evidence of automatic mapping. Start with new Grafana users or
-verify that the administrator fixture initially has Viewer permissions.
+Run the admission matrix against deployments with
+`grafana.auth.genericOAuth.deploymentAdminRole.enabled` ON and OFF. The
+administrator case defaults to expecting Admin. For the OFF run with a
+fresh Grafana identity, set `expected_org_role` to `Viewer`. To demonstrate
+automatic mapping with ON, start with a new Grafana identity or one that
+currently has Viewer permissions.
 
 Add `role_mapping_cases` to an OIDC target's `browser` object. It is an object
 with these five required keys. Each value contains `grafana_login` (the
 Zitadel subject) and a private `storage_state` file:
 
-- `administrator`: root Analytics `skylight-admin`; expects Admin.
-- `viewer`: no administrator grant; expects Viewer.
-- `other-organization`: same role/project, another organization; expects Viewer.
-- `other-project`: same role/root organization, another project; expects Viewer.
-- `revoked-administrator`: the administrator's same subject after grant removal;
-  expects Viewer on a fresh OAuth login, using a fresh provider-only session.
+- `administrator` has root Analytics `skylight-admin` and is admitted with
+  the expected Grafana organization role.
+- `viewer` has only a non-administrator root Analytics grant and is denied.
+  The fixture key is shared with the deployer acceptance driver.
+- `other-organization` has a role in the project from another organization
+  and expects Grafana to deny admission.
+- `other-project` belongs to the root organization and has a role in another
+  project. It expects Grafana to deny admission.
+- `revoked-administrator` uses the same administrator subject after removal
+  of the `skylight-admin` role. Retain a non-administrator grant in the root
+  Analytics project and expect denial in a fresh provider-only session.
 
 The first four subjects must differ. A normal browser run exercises those
-four identities through root/child entry and real logout. It also checks the
+four identities through root/child entry and verifies logout for those
+that can sign in. It also checks the
 project-role scopes and always rejects server-wide GrafanaAdmin. Existing
 Grafana sessions cannot satisfy the test.
 
-After explicitly removing `skylight-admin` from the fixture's root Analytics grant,
-refresh its provider-only session and exercise the demotion case:
+After explicitly removing `skylight-admin` from the fixture's root Analytics
+grant, refresh its provider-only session and exercise the revocation case:
 
 ```sh
 .acceptance/venv/bin/python tests/grafana_browser.py \
@@ -109,9 +119,10 @@ refresh its provider-only session and exercise the demotion case:
 ```
 
 Restore the fixture grant afterward. The deployer acceptance driver can run
-these fixture operations and restore the grant even if the demotion test fails.
-The fixture setup must grant the wrong-organization/project roles explicitly;
-otherwise a Viewer result would not exercise those negative boundaries.
+these fixture operations and restore the grant even if the revocation test
+fails. Provide a valid provider session for each denied user. The negative
+check requires the OAuth callback to return with a code and Grafana's user
+API to return HTTP 401.
 
 For live Swarm CAS non-regression, use `mode: "swarm"`, the site's `dns` value,
 a CAS
