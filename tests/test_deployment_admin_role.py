@@ -12,6 +12,7 @@ import jmespath
 
 ROOT = Path(__file__).resolve().parents[1]
 CLAIM = "urn:zitadel:iam:org:project:200:roles"
+OWNER = "urn:zitadel:iam:user:resourceowner:id"
 
 
 class DeploymentAdminRoleTests(unittest.TestCase):
@@ -46,9 +47,13 @@ class DeploymentAdminRoleTests(unittest.TestCase):
                 GRAFANA_OAUTH_END_SESSION_URL="https://auth.example.test/logout",
                 GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL="https://root.example.test/grafana/")
             argv = ["bash", "-euc", '. "$1"; configure_generic_oauth; '
-                    'printf "role=%s\\n" "${GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH:-}"',
+                    'printf "groups=%s\\n" "${GF_AUTH_GENERIC_OAUTH_GROUPS_ATTRIBUTE_PATH:-}"',
                     "startup-test", str(ROOT / "oauth-client-discovery.sh")]
             # Successful discovery must tolerate scheduling delays on CI workers.
+            result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('"urn:zitadel:iam:org:project:200:roles"', result.stdout)
+            env["GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED"] = "false"
             result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('"urn:zitadel:iam:org:project:200:roles"', result.stdout)
@@ -68,23 +73,24 @@ class DeploymentAdminRoleTests(unittest.TestCase):
             env["GF_AUTH_GENERIC_OAUTH_ENABLED"] = "false"
             result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "role=\n")
+            self.assertEqual(result.stdout, "groups=\n")
             env["GF_AUTH_GENERIC_OAUTH_ENABLED"] = "true"
             env["GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED"] = "invalid"
             result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=15)
             self.assertNotEqual(result.returncode, 0)
 
-    def configure(self, metadata):
+    def configure(self, metadata, mapping=True):
         with tempfile.TemporaryDirectory() as directory:
             document = Path(directory) / "tenant.json"
             document.write_text(json.dumps({"data": {"attributes": {
                 "zitadelConfig": metadata}}}))
             result = subprocess.run(
-                ["bash", "-euc", '. "$1"; configure_deployment_admin_role "$2"; '
+                ["bash", "-euc", '. "$1"; configure_discovered_deployment_policy "$2"; '
                  'env | grep -E "^GF_(AUTH_GENERIC_OAUTH|USERS)_"',
                  "role-test", str(ROOT / "oauth-client-discovery.sh"), str(document)],
-                env={k: v for k, v in os.environ.items()
-                     if k not in ("BASH_ENV", "ENV") and not k.startswith("GF_")},
+                env={**{k: v for k, v in os.environ.items()
+                        if k not in ("BASH_ENV", "ENV") and not k.startswith("GF_")},
+                     "GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED": str(mapping).lower()},
                 capture_output=True, text=True, timeout=10,
             )
             return result
@@ -102,35 +108,51 @@ class DeploymentAdminRoleTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('"urn:zitadel:iam:org:project:200:roles"', result.stdout)
 
-    def test_policy_only_grants_the_expected_project_and_organization(self):
-        result = self.configure(self.metadata())
-        self.assertEqual(result.returncode, 0, result.stderr)
-        env = dict(line.split("=", 1) for line in result.stdout.splitlines())
-        expression = jmespath.compile(env["GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH"])
+    def test_sign_in_requires_the_exact_deployment_admin_grant_in_both_modes(self):
         cases = [
-            ({CLAIM: {"skylight-admin": {"100": "root.example.test"}}}, "Admin"),
-            ({CLAIM: {"skylight-admin": {"999": "child.example.test"}}}, "Viewer"),
-            ({CLAIM: {"tenant-admin": {"100": "root.example.test"}}}, "Viewer"),
-            ({"urn:zitadel:iam:org:project:999:roles": {
-                "skylight-admin": {"100": "root.example.test"}}}, "Viewer"),
-            ({"urn:zitadel:iam:org:project:roles": {
-                "skylight-admin": {"100": "root.example.test"}}}, "Viewer"),
-            ({}, "Viewer"),
+            ({OWNER: "100", CLAIM: {"skylight-admin": {"100": "root.example.test"}}}, "Admin"),
+            ({OWNER: "100", CLAIM: {"tenant-user": {"100": "root.example.test"}}}, None),
+            ({OWNER: "100", CLAIM: {"tenant-admin": {"100": "root.example.test"}}}, None),
+            ({OWNER: "100", CLAIM: {"tenant-user": {"100": "root.example.test"},
+                                    "skylight-admin": {"999": "child.example.test"}}}, None),
+            ({OWNER: "100", CLAIM: {"SKYLIGHT-ADMIN": {"100": "root.example.test"}}}, None),
+            ({OWNER: "999", CLAIM: {"skylight-admin": {"100": "root.example.test"}}}, None),
+            ({CLAIM: {"skylight-admin": {"100": "root.example.test"}}}, None),
+            ({OWNER: "100", CLAIM: {"skylight-admin": {"999": "child.example.test"}}}, None),
+            ({OWNER: "100", "urn:zitadel:iam:org:project:999:roles": {
+                "skylight-admin": {"100": "root.example.test"}}}, None),
+            ({OWNER: "100", "urn:zitadel:iam:org:project:roles": {
+                "skylight-admin": {"100": "root.example.test"}}}, None),
+            ({OWNER: 100, CLAIM: {"skylight-admin": {"100": "root.example.test"}}}, None),
+            ({OWNER: "100", CLAIM: "malformed"}, None),
+            ({OWNER: "100", CLAIM: {"skylight-admin": False}}, None),
+            ({}, None),
         ]
         for malformed in (None, False, True, [], {}, "", 42):
-            cases.append(({CLAIM: {"skylight-admin": {"100": malformed}}}, "Viewer"))
-        for claims, expected in cases:
-            with self.subTest(claims=claims):
-                self.assertEqual(expression.search(claims), expected)
-        self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC"], "false")
-        self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN"], "false")
-        self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT"], "true")
-        self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_ID_TOKEN_ATTRIBUTE_NAME"], "__disabled_id_token")
-        self.assertEqual(env["GF_USERS_AUTO_ASSIGN_ORG_ROLE"], "Viewer")
-        self.assertIn("urn:zitadel:iam:org:project:id:200:aud",
-                      env["GF_AUTH_GENERIC_OAUTH_SCOPES"].split())
-        self.assertIn("urn:zitadel:iam:org:projects:roles",
-                      env["GF_AUTH_GENERIC_OAUTH_SCOPES"].split())
+            cases.append(({OWNER: "100", CLAIM: {"skylight-admin": {"100": malformed}}}, None))
+        for mapping in (False, True):
+            result = self.configure(self.metadata(), mapping)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            env = dict(line.split("=", 1) for line in result.stdout.splitlines())
+            groups = jmespath.compile(env["GF_AUTH_GENERIC_OAUTH_GROUPS_ATTRIBUTE_PATH"])
+            admitted = [env["GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS"]]
+            if mapping:
+                role = jmespath.compile(env["GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH"])
+                self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC"], "false")
+                self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT"], "true")
+            else:
+                self.assertNotIn("GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH", env)
+                self.assertNotIn("GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC", env)
+            for claims, expected in cases:
+                with self.subTest(mapping=mapping, claims=claims):
+                    self.assertEqual(groups.search(claims), admitted if expected else [])
+                    if mapping:
+                        self.assertEqual(role.search(claims), expected)
+            self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN"], "false")
+            self.assertEqual(env["GF_AUTH_GENERIC_OAUTH_ID_TOKEN_ATTRIBUTE_NAME"], "__disabled_id_token")
+            self.assertEqual(env["GF_USERS_AUTO_ASSIGN_ORG_ROLE"], "Viewer")
+            self.assertTrue({"urn:zitadel:iam:user:resourceowner", "urn:zitadel:iam:org:project:id:200:aud",
+                             "urn:zitadel:iam:org:projects:roles"} <= set(env["GF_AUTH_GENERIC_OAUTH_SCOPES"].split()))
 
     def test_reject_missing_ambiguous_and_expression_injecting_identities(self):
         cases = [{}, {"organizationId": "100", "projects": []}]

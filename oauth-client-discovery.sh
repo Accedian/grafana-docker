@@ -55,9 +55,19 @@ resolve_generic_oauth_client_id() {
             echo "Configured Grafana OAuth client ID has an invalid format" >&2
             return 1
         fi
-        if [ "${GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED:-false}" != true ]; then
-            return
+    fi
+
+    # The manual Swarm renderer supplies these IDs from verified root metadata.
+    local organization_id="${GRAFANA_OAUTH_DEPLOYMENT_ORG_ID:-}"
+    local project_id="${GRAFANA_OAUTH_DEPLOYMENT_PROJECT_ID:-}"
+    if [ -n "$organization_id$project_id" ]; then
+        if [ -z "${GF_AUTH_GENERIC_OAUTH_CLIENT_ID:-}" ] ||
+            [ -n "${GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_URL:-}" ]; then
+            echo "Explicit Grafana deployment identity requires a static client ID without discovery" >&2
+            return 1
         fi
+        configure_deployment_oauth_policy "$organization_id" "$project_id"
+        return
     fi
 
     local discovery_url="${GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_URL:-}"
@@ -178,9 +188,8 @@ resolve_generic_oauth_client_id() {
                     echo "Configured Grafana client ID does not match root discovery" >&2
                     return 1
                 fi
-                if [ "${GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED:-false}" = true ] &&
-                    ! configure_deployment_admin_role "$response_file"; then
-                    echo "Root role-mapping identity is unavailable; retrying" >&2
+                if ! configure_discovered_deployment_policy "$response_file"; then
+                    echo "Root Grafana deployment identity is unavailable; retrying" >&2
                 else
                     rm -f "$response_file"
                     export GF_AUTH_GENERIC_OAUTH_CLIENT_ID="$resolved_client_id"
@@ -207,8 +216,8 @@ resolve_generic_oauth_client_id() {
     return 1
 }
 
-configure_deployment_admin_role() {
-    local identity organization_id project_id role_claim
+configure_discovered_deployment_policy() {
+    local identity organization_id project_id
     identity="$(jq -er '
         .data.attributes.zitadelConfig
         | .organizationId as $org
@@ -218,15 +227,33 @@ configure_deployment_admin_role() {
         | select(all(.[]; type == "string" and test("^[0-9]{1,64}$")))
         | @tsv' "$1" 2>/dev/null)" || return 1
     IFS=$'\t' read -r organization_id project_id <<< "$identity"
+    configure_deployment_oauth_policy "$organization_id" "$project_id"
+}
+
+configure_deployment_oauth_policy() {
+    local organization_id="$1" project_id="$2"
     # IDs are validated numeric values, never caller-selected JMESPath text.
-    role_claim="\"urn:zitadel:iam:org:project:${project_id}:roles\".\"skylight-admin\".\"${organization_id}\""
-    export GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH="type($role_claim) == 'string' && $role_claim && 'Admin' || 'Viewer'"
-    export GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC=false
-    export GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT=true
+    if [[ ! "$organization_id" =~ ^[0-9]{1,64}$ || ! "$project_id" =~ ^[0-9]{1,64}$ ]]; then
+        echo "Invalid Grafana deployment organization or project ID" >&2
+        return 1
+    fi
+    local project_roles="\"urn:zitadel:iam:org:project:${project_id}:roles\""
+    local organization_key="\"${organization_id}\""
+    local owner_claim='"urn:zitadel:iam:user:resourceowner:id"'
+    local admin_grant="$project_roles.\"skylight-admin\".$organization_key"
+    local admitted="$owner_claim == '$organization_id' && type($admin_grant) == 'string' && $admin_grant != ''"
+    export GF_AUTH_GENERIC_OAUTH_GROUPS_ATTRIBUTE_PATH="$admitted && ['pca-deployment-member'] || \`[]\`"
+    export GF_AUTH_GENERIC_OAUTH_ALLOWED_GROUPS=pca-deployment-member
     export GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN=false
     export GF_AUTH_GENERIC_OAUTH_ID_TOKEN_ATTRIBUTE_NAME=__disabled_id_token
     export GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer
-    export GF_AUTH_GENERIC_OAUTH_SCOPES="${GF_AUTH_GENERIC_OAUTH_SCOPES:-openid profile email} urn:zitadel:iam:org:project:id:${project_id}:aud urn:zitadel:iam:org:projects:roles"
+    export GF_AUTH_GENERIC_OAUTH_SCOPES="${GF_AUTH_GENERIC_OAUTH_SCOPES:-openid profile email} urn:zitadel:iam:user:resourceowner urn:zitadel:iam:org:project:id:${project_id}:aud urn:zitadel:iam:org:projects:roles"
+
+    if [ "${GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED:-false}" = true ]; then
+        export GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH="$admitted && 'Admin' || \`null\`"
+        export GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC=false
+        export GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT=true
+    fi
 }
 
 configure_generic_oauth_signout_redirect() {
@@ -270,7 +297,8 @@ configure_generic_oauth() {
     local setting
     local managed="${GRAFANA_OAUTH_DEPLOYMENT_ADMIN_ROLE_ENABLED:-false}"
     for setting in ${!GRAFANA_OAUTH_CLIENT_ID_DISCOVERY_@} \
-        GRAFANA_OAUTH_END_SESSION_URL GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL; do
+        GRAFANA_OAUTH_END_SESSION_URL GRAFANA_OAUTH_POST_LOGOUT_REDIRECT_URL \
+        GRAFANA_OAUTH_DEPLOYMENT_ORG_ID GRAFANA_OAUTH_DEPLOYMENT_PROJECT_ID; do
         if [ -n "${!setting:-}" ]; then
             managed=true
             break
