@@ -6,6 +6,7 @@
 * Fix - Migrate existing Grafana volume ownership to 472:472 without recursive chown, and allow RFC1918 corporate proxy egress from the optional NetworkPolicy.
 * Fix - Allow no-DNS OAuth discovery (2443) and Zitadel auth (`clusterIPPortZitadelAuth`) through the optional egress NetworkPolicy, including same-namespace nginx discovery.
 * Fix - Atomically replace staged `$__file` secrets on non-root restarts, and allow custom SMTP/webhook ports through the optional egress NetworkPolicy (plus `alertingEgress`).
+* Fix - Upgrade Grafana OSS from 12.1.0 to 12.1.1 so Unified Alerting child-policy Contact point dropdowns populate.
 ## Previous Releases
 * Feat - Add Grafana Generic OAuth with PKCE, deployment-derived endpoints and discovery organization, authenticated UserInfo identity lookup, bounded public-client-ID discovery from Skylight-AAA, and upstream session termination on logout for Zitadel SSO.
 * Fix - Skip Zitadel OAuth discovery when analytics-lite omits the identity provider, retain local Grafana login, and restart Grafana when the auth configuration changes.

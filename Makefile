@@ -19,7 +19,7 @@ endif
 BUILD_PLATFORMS ?= linux/amd64 #linux/arm64/v8 remove arm64 from list because plugin not supported
 TEST_SCRIPTS := $(wildcard tests/test-*.sh helm/tests/test-*.sh)
 
-GRAFANA_VERSION ?= 12.1.0
+GRAFANA_VERSION ?= 12.1.1
 GRAFANA_URL ?= https://dl.grafana.com/oss/release/grafana_$(GRAFANA_VERSION)
 GOSU_URL ?= https://github.com/tianon/gosu/releases/download/1.17/gosu
 GF_INSTALL_PLUGINS ?= "xginn8-pagerduty-datasource,grafana-image-renderer,grafana-clock-panel,grafana-piechart-panel,grafana-clickhouse-datasource"
