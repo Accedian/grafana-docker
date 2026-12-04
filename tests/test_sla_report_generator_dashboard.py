@@ -72,6 +72,7 @@ class SLAReportGeneratorDashboardTest(unittest.TestCase):
         expressions = [target["expr"] for target in panel["targets"]]
         self.assertFalse(any("task_memory_bytes" in expression for expression in expressions))
         self.assertIn("report_peak_memory_bytes_sum", expressions[0])
+        self.assertNotIn(" by (", expressions[0])
         self.assertIn("worker_memory_bytes", expressions[1])
         self.assertNotIn("customer_name", expressions[1])
 

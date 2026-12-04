@@ -1124,7 +1124,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Average peak resident memory of report subprocesses for each customer and user group, and the lifetime peak resident memory of each Celery worker process. Worker memory is not split by customer, so it stays visible whichever customer is selected.",
+      "description": "Average peak resident memory of report subprocesses across the selected customers and user groups, and the lifetime peak resident memory of each Celery worker process. Worker memory is not split by customer, so it stays visible whichever customer is selected.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1203,8 +1203,8 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "max by (customer_name, user_group_id) (report_peak_memory_bytes_sum{customer_name=~\"$customer_name\", user_group_id=~\"$user_group_id\"} / report_peak_memory_bytes_count{customer_name=~\"$customer_name\", user_group_id=~\"$user_group_id\"}) / 1024 / 1024",
-          "legendFormat": "Report average peak: {{customer_name}} / {{user_group_id}}",
+          "expr": "sum(report_peak_memory_bytes_sum{customer_name=~\"$customer_name\", user_group_id=~\"$user_group_id\"}) / sum(report_peak_memory_bytes_count{customer_name=~\"$customer_name\", user_group_id=~\"$user_group_id\"}) / 1024 / 1024",
+          "legendFormat": "Report average peak",
           "range": true,
           "refId": "A"
         },

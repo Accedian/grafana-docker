@@ -152,7 +152,7 @@ report, so a plain `increase()` would miss that report.
 | Average plugin duration | `plugin_step_duration_seconds_sum` and `_count` | The mean execution time of each SLA Report Generator plugin. |
 | Active reports over time | `report_in_progress` | How the number of concurrently active reports changes over time. |
 | Average datasource duration | `datasource_query_duration_seconds_sum` and `_count` | The mean query duration for each datasource, such as Druid, CWM, or Gather. |
-| Report and worker memory | `report_peak_memory_bytes_sum` and `_count`, and `worker_memory_bytes` | Average peak memory of report subprocesses per customer, and the peak memory of each Celery worker process, in MiB. |
+| Report and worker memory | `report_peak_memory_bytes_sum` and `_count`, and `worker_memory_bytes` | One line for the average peak memory of report subprocesses across the selected customers, and one line per Celery worker process for its peak memory, in MiB. |
 | 95th percentile queue wait | `task_wait_time_seconds_bucket` | The queue delay within which 95% of tasks started processing. |
 | Druid retries | `druid_sql_retries_total` and `druid_sql_retry_exhaustion_total` | Druid SQL retry attempts and retries that were exhausted, grouped by query pattern and failure category. |
 | Progress publication failures | `report_progress_publish_total{outcome="failure"}` | Failed attempts to publish report progress updates. |
