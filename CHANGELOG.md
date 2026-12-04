@@ -1,4 +1,5 @@
 ## Current Release
+* Fix - SLA Report Generator dashboard counts the first report on each worker for each customer, which `increase()` dropped because the counter is created at 1; counts are rounded, the memory panel uses exported metrics, and the local example matches Swarm (Prometheus 2.54.1, 60 s scrape)
 ### 0.246.0
 **Release Date:** Wed Nov 25 16:49:39 UTC 2026
 ## Previous Releases
