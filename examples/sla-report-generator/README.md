@@ -135,11 +135,15 @@ When the worker is available, the target should report `"health": "up"`.
 The dashboard contains 19 tiles. The customer, user-group, and datasource
 variables can be used to focus relevant metrics.
 
+Counter tiles also count counters created during the selected time range. Each
+worker creates a customer's counter when it finishes that customer's first
+report, so a plain `increase()` would miss that report.
+
 | Tile | Prometheus metric | What it represents |
 | --- | --- | --- |
 | How to read this dashboard | None | Guidance explaining the dashboard filters, counters, gauges, histograms, queue depth, and memory values. |
 | Metrics endpoint | `up` | Whether Prometheus can currently scrape the SLA Report Generator metrics endpoint. |
-| Reports active | `report_in_progress` | The current number of reports being generated for the selected customer and user group. |
+| Reports active | `report_in_progress` | The current number of reports being generated for the selected customer and user group. Prometheus only sees reports running at a scrape, so short reports are often missed. |
 | Reports success | `report_total{status="success"}` | Reports that completed successfully during the selected time range. |
 | Reports failed | `report_total{status="failure"}` | Reports that failed during the selected time range. |
 | Reports by status | `report_total` | A comparison of report outcomes grouped by status. |
@@ -148,7 +152,7 @@ variables can be used to focus relevant metrics.
 | Average plugin duration | `plugin_step_duration_seconds_sum` and `_count` | The mean execution time of each SLA Report Generator plugin. |
 | Active reports over time | `report_in_progress` | How the number of concurrently active reports changes over time. |
 | Average datasource duration | `datasource_query_duration_seconds_sum` and `_count` | The mean query duration for each datasource, such as Druid, CWM, or Gather. |
-| Task and worker memory | `task_memory_bytes` and `worker_memory_bytes` | Memory consumption of report tasks and Celery worker processes in MiB. |
+| Report and worker memory | `report_peak_memory_bytes_sum` and `_count`, and `worker_memory_bytes` | Average peak memory of report subprocesses per customer, and the peak memory of each Celery worker process, in MiB. |
 | 95th percentile queue wait | `task_wait_time_seconds_bucket` | The queue delay within which 95% of tasks started processing. |
 | Druid retries | `druid_sql_retries_total` and `druid_sql_retry_exhaustion_total` | Druid SQL retry attempts and retries that were exhausted, grouped by query pattern and failure category. |
 | Progress publication failures | `report_progress_publish_total{outcome="failure"}` | Failed attempts to publish report progress updates. |
