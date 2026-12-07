@@ -1,8 +1,10 @@
-* Feat - Add Airflow workflow metrics to PCA SLA Reports customer dashboard [Asana](https://app.asana.com/1/5557457880942/project/1218556642949191/task/1220091537456834?focus=true)
 ## Current Release
+### 0.247.0
+**Release Date:** Mon Dec  7 14:37:41 UTC 2026
+## Previous Releases
+* Feat - Add Airflow workflow metrics to PCA SLA Reports customer dashboard [Asana](https://app.asana.com/1/5557457880942/project/1218556642949191/task/1220091537456834?focus=true)
 ### 0.246.0
 **Release Date:** Wed Nov 25 16:49:39 UTC 2026
-## Previous Releases
 * Fix - Scope PCA SLA Reports customer dashboard exclusively to Docker Swarm environments
 ### 0.245.0
 **Release Date:** Fri Nov 20 14:58:29 UTC 2026
