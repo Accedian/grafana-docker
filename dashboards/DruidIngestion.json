@@ -1,0 +1,4706 @@
+{
+  "uid": "druid-ingestion",
+  "title": "Druid Ingestion",
+  "description": "Ingestion triage using Gather, health-clinic, and Overlord metrics for per-object-type refreshes.",
+  "tags": [
+    "druid",
+    "ingestion",
+    "gather"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 3,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "prometheus",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {
+          "text": "Prometheus",
+          "value": "prometheus"
+        }
+      },
+      {
+        "name": "health_job",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": "label_values(druid_status_wise_task_count, job)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "definition": "label_values(druid_status_wise_task_count, job)",
+        "regex": ""
+      },
+      {
+        "name": "health_instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": "label_values(druid_status_wise_task_count{job=\"$health_job\"}, instance)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "definition": "label_values(druid_status_wise_task_count{job=\"$health_job\"}, instance)",
+        "regex": ""
+      },
+      {
+        "name": "gather_job",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "label_values(gather_ingest_pacemaker_queue_size, job)",
+          "refId": "gather_job"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {}
+      },
+      {
+        "name": "gather_instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "label_values(gather_ingest_pacemaker_queue_size{job=\"$gather_job\"}, instance)",
+          "refId": "gather_instance"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "datasource",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "label_values(gather_ingest_pacemaker_queue_size{job=\"$gather_job\",instance=~\"${gather_instance}\"}, datasource)",
+          "refId": "datasource"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "tenant",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "label_values(gather_batch_ingest_submit_fail{job=\"$gather_job\",instance=~\"${gather_instance}\"}, tenantId)",
+          "refId": "tenant"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "overlord_job",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "query_result(count by (job) (druid_object_type_metrics_supported or up{service=~\".*overlord.*\",endpoint=\"jmx\"} or jmx_scrape_error{job=~\".*overlord.*\"}))",
+          "refId": "overlord_job"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "label": "Overlord JMX job",
+        "regex": "/job=\"([^\"]+)\"/",
+        "description": "Jobs with the Druid support metric, an Overlord JMX service endpoint, or an Overlord-named JMX exporter. Other services' JMX jobs are excluded."
+      },
+      {
+        "name": "overlord_instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "query_result(count by (instance) ((druid_object_type_metrics_supported or up{service=~\".*overlord.*\",endpoint=\"jmx\"} or jmx_scrape_error{job=~\".*overlord.*\"}) and on(job, instance) up{job=\"$overlord_job\"}))",
+          "refId": "overlord_instance"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "label": "Overlord JMX instance",
+        "regex": "/instance=\"([^\"]+)\"/",
+        "description": "Only discovered Overlord JMX targets in the selected job. All expands to these instances, including when the Prometheus job is shared with other services."
+      },
+      {
+        "name": "grouping_tenant",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"gather_ingest_object_type_metrics_(tenant_mode|cache_updated_at_seconds)\",job=\"$gather_job\",instance=~\"${gather_instance}\"}, tenant)",
+          "refId": "grouping_tenant"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "label": "Grouping tenant"
+      },
+      {
+        "name": "grouping_datasource",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheus}"
+        },
+        "query": {
+          "query": "label_values(gather_ingest_object_type_metrics_cache_updated_at_seconds{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\"}, datasource)",
+          "refId": "grouping_datasource"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "label": "Grouping datasource"
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Read first: scope, health and coverage",
+      "description": "Explains the existing ingestion metrics and their limits. Good: draining queues and no errors. Warning: persistent backlog. Bad: growing backlog with failures or exhausted capacity.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 7
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## Ingestion triage\nDeployment task counts and worker capacity ignore datasource/tenant filters. Datasource and tenant sections have independent filters because existing metrics have no reliable shared tenant label. Select the health-clinic, Gather, and Overlord JMX instances for the same deployment.\n\n**Per-object-type ingestion:** use the plan and Druid runtime rows to distinguish Gather decisions from Overlord acceptances and outcomes. Grouping tenant filters the observed mode. Grouping tenant and Grouping datasource filter the row-count cache. General deployment task counts still combine task types and report runner states. The Overlord selectors discover Druid targets rather than every JMX exporter; this image serves Overlord JMX on port 9123. A missing target or metric requires checking Prometheus service discovery, the Druid patch, and the exporter configuration.\n\n**Interpretation:** Good = queues drain, failures stay zero, capacity has headroom. Warning = queues persist for 10–15 min or capacity exceeds 80%. Bad = backlog grows with exhausted slots or repeated errors. Numeric thresholds are initial triage guides, not workload SLOs. No data means unknown, never healthy. Scrape liveness cannot prove successful Druid polling; cached gauges may be stale. See docs/DruidIngestion.md for gaps and follow-up instrumentation.\n\n**Display conventions:** tables separate identifiers from values; counts are rounded Prometheus estimates. Green/amber/red indicate the stated operational threshold, blue is informational, and gray is unknown. Planning decisions use one operation matrix. The exceptions table keeps selected-range errors separate from process-lifetime shedding; no-data fallbacks are Unknown, never fabricated zeros. Cached rows are workload estimates, not health scores. Druid worker-width metrics remain deployment-wide."
+      }
+    },
+    {
+      "id": 2,
+      "type": "row",
+      "title": "Deployment: task state and ingestion slot capacity",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Druid running tasks",
+      "description": "Latest health-clinic count of runner status RUNNING across this deployment; all returned task types. No datasource breakdown. Good: activity matches load. Warning: unexpected drop with backlog. Bad: zero activity with sustained demand. No universal running-count threshold. Poll failures can incorrectly publish zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(druid_status_wise_task_count{job=\"$health_job\",instance=\"$health_instance\",task_status=\"Running\"})",
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Druid pending tasks",
+      "description": "Latest health-clinic count of runner status PENDING across this deployment; all returned task types. No datasource breakdown. Good: zero or brief bursts. Warning: >=1 persisting 10 min. Bad: >=10 and growing for 15 min. Counts alone do not measure task age. Poll failures can incorrectly publish zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 8,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(druid_status_wise_task_count{job=\"$health_job\",instance=\"$health_instance\",task_status=\"Pending\"})",
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Druid waiting tasks",
+      "description": "Latest health-clinic count of runner status WAITING across this deployment; all returned task types. No datasource breakdown. Good: zero or brief bursts. Warning: >=1 persisting 10 min. Bad: >=10 and growing for 15 min. Counts alone do not measure task age. Poll failures can incorrectly publish zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(druid_status_wise_task_count{job=\"$health_job\",instance=\"$health_instance\",task_status=\"Waiting\"})",
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Worker slots used",
+      "description": "Used / advertised slots from the Overlord worker inventory. Includes all worker categories; slots are not CPU or memory. Good: <80%. Warning: >=80%. Bad: >=95% with persistent backlog. Zero total capacity gives Unknown. Poll failure may publish zero capacity.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 8,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * max(druid_overall_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"in_use\"}) / (max(druid_overall_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"total\"}) > 0)",
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Druid task state over time",
+      "description": "Deployment runner-state snapshots, not transitions or outcome counters. Good: backlog drains. Warning: pending/waiting persists 10 min. Bad: increasing backlog with stalled running work. Poll errors may appear as zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(task_status)(druid_status_wise_task_count{job=\"$health_job\",instance=\"$health_instance\",task_status=~\"Running|Pending|Waiting\"})",
+          "legendFormat": "{{task_status}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Advertised worker slot capacity",
+      "description": "Deployment-wide slots, including middlemanager-manager workers if advertised in the Overlord inventory. Good: free headroom. Warning: free approaches zero. Bad: zero free with growing queues; zero total during expected operation needs investigation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(druid_overall_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"total\"})",
+          "legendFormat": "total",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "max(druid_overall_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"in_use\"})",
+          "legendFormat": "in_use",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "max(druid_overall_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"free\"})",
+          "legendFormat": "free",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Reported worker slot usage",
+      "description": "MiddleManager worker hosts reported by Health Clinic during the selected Grafana time range, including idle worker pools. These are slot hosts, not individual peon processes. Last reported and Peak summarize the returned range samples, not just the current inventory. Pool names are shortened for display; full host/category labels remain available in Inspect data. IMPORTANT: Health Clinic retains removed hosts in this gauge, so a freshly scraped series does not prove that a host still exists; exact worker-lifetime filtering needs exporter inventory cleanup. 80%/95% colours indicate capacity pressure, not task failure; check backlog. No samples stays Unknown.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 100,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Worker"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pool"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "_default_worker_category": {
+                        "text": "Default"
+                      },
+                      "manager": {
+                        "text": "Manager"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last reported"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 80,
+                      "color": "yellow"
+                    },
+                    {
+                      "value": 95,
+                      "color": "red"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "right"
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Peak"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 80,
+                      "color": "yellow"
+                    },
+                    {
+                      "value": 95,
+                      "color": "red"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "right"
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * max by(host,category)(druid_detailed_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"in_use\"}) / (max by(host,category)(druid_detailed_mm_worker_gage{job=\"$health_job\",instance=\"$health_instance\",type=\"total\"}) > 0)",
+          "legendFormat": "{{host}} / {{category}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "time_series"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Peak",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "mode": "seriesToRows",
+            "reducers": [
+              "lastNotNull",
+              "max"
+            ],
+            "labelsToFields": true
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Field": true,
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "host": 0,
+              "category": 1,
+              "Last *": 2,
+              "Max": 3
+            },
+            "renameByName": {
+              "host": "Worker",
+              "category": "Pool",
+              "Last *": "Last reported",
+              "Max": "Peak"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Pacemaker available slots by category",
+      "description": "Latest available slots observed by gather per scheduling category; max avoids adding repeated deployment snapshots across gather instances. Good: positive headroom. Warning: zero in a required category. Bad: zero while that category has sustained backlog. Does not measure host CPU/memory.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(category)(gather_ingest_pacemaker_slots_available{job=\"$gather_job\",instance=~\"${gather_instance}\"})",
+          "legendFormat": "{{category}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "row",
+      "title": "Datasource impact: gather queues and dispatch (datasource filter)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Queued tasks by datasource — top 10",
+      "description": "Tasks waiting inside gather before Druid submission, summed across selected queue owners. Not Druid PENDING/WAITING. Good: drains to zero. Warning: >=10 sustained 10 min. Bad: >=100 and growing 15 min. Calibrate to workload. Removed queue labels may retain old values. Coloured threshold bands are count/value triage guides; any persistence or backlog condition in this description must be checked separately.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed+area"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(datasource)(gather_ingest_pacemaker_queue_size{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}))",
+          "legendFormat": "{{datasource}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Dispatch rate by datasource — top 10",
+      "description": "Pacemaker submission events per second. Does not establish Druid task success. Good: rate keeps up with arrivals and queue drains. Warning: falls behind accepted rate. Bad: zero dispatch with queued work and available slots. Idle zero is normal.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(datasource)(rate(gather_ingest_pacemaker_task_submission{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__rate_interval])))",
+          "legendFormat": "{{datasource}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Accepted rate by datasource — top 10",
+      "description": "Pacemaker acceptance events per second. Good: balanced by dispatch over time. Warning: acceptance persistently exceeds dispatch. Bad: sustained imbalance and growing backlog. Acceptance events are not Druid completions.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(datasource)(rate(gather_ingest_pacemaker_task_accepted{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__rate_interval])))",
+          "legendFormat": "{{datasource}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Mean queue wait for dispatched tasks",
+      "description": "Mean gather queue residence time of tasks dispatched in the rate window. Excludes tasks still waiting; a stuck queue can produce no observations. Good: <60 s. Warning: >=60 s. Bad: >=300 s. Initial targets to tune. Uses sum/count because default histogram buckets are unsuitable for millisecond waits. Coloured threshold bands are count/value triage guides; any persistence or backlog condition in this description must be checked separately.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed+area"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(datasource)(rate(gather_ingest_pacemaker_time_in_queue_ms_sum{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__rate_interval])) / (sum by(datasource)(rate(gather_ingest_pacemaker_time_in_queue_ms_count{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__rate_interval])) > 0) / 1000",
+          "legendFormat": "{{datasource}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Slot-constrained scheduling events by datasource",
+      "description": "Top ten datasource/reason pairs by slot-constrained scheduling events in the selected range. The same task may be counted on multiple scheduling cycles. Prometheus increase estimates can be fractional; values are rounded for display. Sort or filter columns to inspect the backlog. Missing data does not imply zero events. Colour indicates measured zero versus observed slot constraints; positive counts alone do not establish sustained blockage.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No samples",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 120
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reason"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Scheduling events"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              },
+              {
+                "id": "custom.align",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Scheduling events"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.001,
+                      "color": "yellow"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(topk(10,sum by(datasource,reason)(increase(gather_ingest_pacemaker_no_task_space{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__range]))))",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Scheduling events",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "datasource": 0,
+              "reason": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "datasource": "Datasource",
+              "reason": "Reason",
+              "Value": "Scheduling events"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Scheduling exceptions and errors",
+      "description": "Persistence and submission-cycle errors are counter increases over the selected range: measured zero is green, a positive count below five is amber, and five or more is red as a triage count threshold. This does not prove stalled dispatch or failed recovery. Submission-cycle errors are deployment-wide and ignore the datasource filter. Tasks shed is a process-lifetime gauge: amber marks historical shedding, not a failure rate in this range. An absent signal produces one explicit Unknown row with a NaN value, never a fabricated zero. Inspect red panel warnings before interpreting results.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Signal"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Detail / reason"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Window"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Events"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Events"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "OK": {
+                        "color": "green",
+                        "text": "OK"
+                      },
+                      "Warning": {
+                        "color": "yellow",
+                        "text": "Warning"
+                      },
+                      "High error count": {
+                        "color": "red",
+                        "text": "High error count"
+                      },
+                      "Historical shedding": {
+                        "color": "yellow",
+                        "text": "Historical shedding"
+                      },
+                      "None since restart": {
+                        "color": "blue",
+                        "text": "None since restart"
+                      },
+                      "Unknown": {
+                        "color": "gray",
+                        "text": "Unknown"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (signal, scope, detail, basis, state) (label_replace((label_replace((label_replace((label_replace((label_replace((label_replace((label_replace(((sum by(datasource,operation)(increase(gather_ingest_pacemaker_persistence_failure{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__range]))) == 0), \"state\", \"OK\", \"\", \".*\") or label_replace((((sum by(datasource,operation)(increase(gather_ingest_pacemaker_persistence_failure{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__range]))) > 0) < 5), \"state\", \"Warning\", \"\", \".*\") or label_replace(((sum by(datasource,operation)(increase(gather_ingest_pacemaker_persistence_failure{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"}[$__range]))) >= 5), \"state\", \"High error count\", \"\", \".*\") or on() label_replace((vector(0 / 0)), \"state\", \"Unknown\", \"\", \".*\")), \"scope\", \"Selected datasources\", \"\", \".*\")), \"scope\", \"$1\", \"datasource\", \"(.+)\")), \"detail\", \"—\", \"\", \".*\")), \"detail\", \"$1\", \"operation\", \"(.+)\")), \"signal\", \"Persistence errors\", \"\", \".*\")), \"basis\", \"Selected range\", \"\", \".*\")))\nor\n(sum by (signal, scope, detail, basis, state) (label_replace((label_replace((label_replace((label_replace((label_replace((label_replace((label_replace(((sum by(datasource,reason)(gather_ingest_pacemaker_tasks_shed{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"})) == 0), \"state\", \"None since restart\", \"\", \".*\") or label_replace(((sum by(datasource,reason)(gather_ingest_pacemaker_tasks_shed{job=\"$gather_job\",instance=~\"${gather_instance}\",datasource=~\"${datasource}\"})) > 0), \"state\", \"Historical shedding\", \"\", \".*\") or on() label_replace((vector(0 / 0)), \"state\", \"Unknown\", \"\", \".*\")), \"scope\", \"Selected datasources\", \"\", \".*\")), \"scope\", \"$1\", \"datasource\", \"(.+)\")), \"detail\", \"—\", \"\", \".*\")), \"detail\", \"$1\", \"reason\", \"(.+)\")), \"signal\", \"Tasks shed\", \"\", \".*\")), \"basis\", \"Since process start\", \"\", \".*\")))\nor\n(sum by (signal, scope, detail, basis, state) (label_replace((label_replace((label_replace((label_replace((label_replace(((sum(increase(gather_ingest_pacemaker_submission_failure{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range]))) == 0), \"state\", \"OK\", \"\", \".*\") or label_replace((((sum(increase(gather_ingest_pacemaker_submission_failure{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range]))) > 0) < 5), \"state\", \"Warning\", \"\", \".*\") or label_replace(((sum(increase(gather_ingest_pacemaker_submission_failure{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range]))) >= 5), \"state\", \"High error count\", \"\", \".*\") or on() label_replace((vector(0 / 0)), \"state\", \"Unknown\", \"\", \".*\")), \"scope\", \"Deployment\", \"\", \".*\")), \"detail\", \"—\", \"\", \".*\")), \"signal\", \"Submission-cycle errors\", \"\", \".*\")), \"basis\", \"Selected range\", \"\", \".*\")))",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Signal",
+            "desc": false
+          },
+          {
+            "displayName": "Datasource / scope",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "signal": 0,
+              "scope": 1,
+              "detail": 2,
+              "basis": 3,
+              "Value": 4,
+              "state": 5
+            },
+            "renameByName": {
+              "signal": "Signal",
+              "scope": "Datasource / scope",
+              "detail": "Detail / reason",
+              "basis": "Window",
+              "state": "State",
+              "Value": "Events"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "Tenant impact: gather message processing (tenant filter; independent of datasource)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 21,
+      "type": "table",
+      "title": "Message processing failures by tenant",
+      "description": "Batch ingestion messages failing gather processing in selected range, not Druid execution outcomes and not necessarily one message per task. Good: zero failures. Warning: any failure. Bad: >=5 repeated failures; inspect tenant and changeType.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failures"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 1,
+                      "color": "yellow"
+                    },
+                    {
+                      "value": 5,
+                      "color": "red"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(tenantId)(increase(gather_batch_ingest_submit_fail{job=\"$gather_job\",instance=~\"${gather_instance}\",tenantId=~\"${tenant}\"}[$__range])))",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Failures",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "tenantId": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "tenantId": "Tenant",
+              "Value": "Failures"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "table",
+      "title": "Messages successfully processed by tenant",
+      "description": "Batch ingestion messages successfully completing gather processing in selected range, not Druid execution outcomes and not necessarily one message per task. Good: throughput matches demand. Warning: unexplained decline. Bad: no successful processing during sustained demand. Zero is normal when idle.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 63,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Processed messages"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "blue"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(tenantId)(increase(gather_batch_ingest_submit_success{job=\"$gather_job\",instance=~\"${gather_instance}\",tenantId=~\"${tenant}\"}[$__range])))",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Processed messages",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "tenantId": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "tenantId": "Tenant",
+              "Value": "Processed messages"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Refresh tasks held by tenant",
+      "description": "Tasks held in gather pre-dispatch caches; refreshed every 10 min. Separate from pacemaker queue; do not add as independent task totals because lifecycle stages may overlap. Good: normal batching then draining. Warning: growth across two refreshes. Bad: sustained growth with downstream progress stalled. No universal count threshold; deleted tenant labels may retain stale values.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(tenantId)(gather_batch_ingest_refresh_cache_size{job=\"$gather_job\",instance=~\"${gather_instance}\",tenantId=~\"${tenant}\"}))",
+          "legendFormat": "{{tenantId}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Delta tasks held by tenant",
+      "description": "Tasks held in gather pre-dispatch caches; refreshed every 10 min. Separate from pacemaker queue; do not add as independent task totals because lifecycle stages may overlap. Good: normal batching then draining. Warning: growth across two refreshes. Bad: sustained growth with downstream progress stalled. No universal count threshold; deleted tenant labels may retain stale values.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10,sum by(tenantId)(gather_batch_ingest_delta_comp_cache_size{job=\"$gather_job\",instance=~\"${gather_instance}\",tenantId=~\"${tenant}\"}))",
+          "legendFormat": "{{tenantId}}",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Telemetry liveness",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "Selected exporter scrape health",
+      "description": "Prometheus scrape status for selected targets. Good: 1. Bad: 0; investigate immediately. Warning: missing series or intermittent failures. A successful scrape does not mean the internal Druid poll succeeded; stale data can still be served.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"$health_job\",instance=\"$health_instance\"}",
+          "legendFormat": "health-clinic {{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "up{job=\"$gather_job\",instance=~\"${gather_instance}\"}",
+          "legendFormat": "gather {{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 27,
+      "type": "row",
+      "title": "Per-object-type metric plans",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 88,
+        "w": 24,
+        "h": 1
+      },
+      "description": "Gather planning telemetry for eligible metrics refreshes and reindexes in the selected deployment. These panels show whether a plan was generated or rejected before Druid execution."
+    },
+    {
+      "id": 28,
+      "type": "table",
+      "title": "Observed grouping mode by tenant",
+      "description": "Shows the active mode Gather reports for each selected Grouping tenant. Multiple modes for one tenant can indicate a rollout or inconsistent replica settings. A blank result means Gather reported no mode for that tenant.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 89,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mode"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tenant, mode) (gather_ingest_object_type_metrics_tenant_mode{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\"}) == 1",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Tenant",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "Value": true
+            },
+            "indexByName": {
+              "tenant": 0,
+              "mode": 1
+            },
+            "renameByName": {
+              "tenant": "Tenant",
+              "mode": "Mode"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "Eligible plans by decision",
+      "description": "Planning decisions over the selected range from the original plan counter, including early source-metadata rejection paths that do not emit an operation counter. Applied means a verified narrowed metrics spec; Disabled means a wide spec was selected. These aggregate plan counts overlap operation counts and must not be added to them. Missing cells remain Unknown; observed zero rejections are green and positive rejections red. Counts are rounded estimates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 89,
+        "w": 10,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Scope"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Disabled"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rejected"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "blue"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Disabled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "gray"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rejected"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.001,
+                      "color": "red"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((sum by (decision) (increase(gather_ingest_object_type_metrics_plans_total{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range]))), \"scope\", \"All eligible plans\", \"\", \".*\")",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Scope",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "decision",
+            "rowField": "scope",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "scope\\decision": 0,
+              "applied": 1,
+              "rejected": 2,
+              "disabled": 3
+            },
+            "renameByName": {
+              "scope\\decision": "Scope",
+              "applied": "Applied",
+              "rejected": "Rejected",
+              "disabled": "Disabled"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "stat",
+      "title": "Mean object types per narrowed plan",
+      "description": "Average number of object types planned for each applied refresh in the selected time range. Druid may split each type into multiple workers. A blank result means there were no usable observations in this window.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 89,
+        "w": 6,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (increase(gather_ingest_object_type_metrics_object_types_per_plan_sum{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range])) / (sum (increase(gather_ingest_object_type_metrics_object_types_per_plan_count{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range])) > 0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Mean planned metric columns",
+      "description": "Average metric width observed during plan generation. Wide is the full parent metricsSpec. Per group includes shared metrics and the union of metric definitions for the group. Per type shows legacy one-type plans. Wide observations are per plan. Per-group and per-type observations are per group or type. Column counts are informational, not universal good/bad memory thresholds; the chart remains deployment-wide.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 95,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "decimals": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wide spec"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Per-group spec"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (rate(gather_ingest_object_type_metrics_columns_sum{job=\"$gather_job\",instance=~\"${gather_instance}\",mode=\"wide\"}[$__rate_interval])) / (sum (rate(gather_ingest_object_type_metrics_columns_count{job=\"$gather_job\",instance=~\"${gather_instance}\",mode=\"wide\"}[$__rate_interval])) > 0)",
+          "legendFormat": "Wide spec",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum (rate(gather_ingest_object_type_metrics_columns_sum{job=\"$gather_job\",instance=~\"${gather_instance}\",mode=\"per_type\"}[$__rate_interval])) / (sum (rate(gather_ingest_object_type_metrics_columns_count{job=\"$gather_job\",instance=~\"${gather_instance}\",mode=\"per_type\"}[$__rate_interval])) > 0)",
+          "legendFormat": "Per-type spec",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum (rate(gather_ingest_object_type_metrics_columns_sum{job=\"$gather_job\",instance=~\"${gather_instance}\",mode=\"per_group\"}[$__rate_interval])) / (sum (rate(gather_ingest_object_type_metrics_columns_count{job=\"$gather_job\",instance=~\"${gather_instance}\",mode=\"per_group\"}[$__rate_interval])) > 0)",
+          "legendFormat": "Per-group spec",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Rejected plans and skipped groups",
+      "description": "Positive observed plan rejections and provided-group skips in the selected range. The plan counter includes early source-metadata rejection paths absent from operation counters. Rejections stop submission and are red. Skipped provided groups are amber: their types stay separate and can still be submitted. This plan summary overlaps operation exceptions; do not add the two. Empty results can mean no positive events or missing telemetry. Counts are rounded estimates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 95,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Events"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Rejected": {
+                        "color": "red",
+                        "text": "Rejected"
+                      },
+                      "Metadata unavailable": {
+                        "color": "yellow",
+                        "text": "Metadata unavailable"
+                      },
+                      "Expected bypass": {
+                        "color": "blue",
+                        "text": "Expected bypass"
+                      },
+                      "Group kept separate": {
+                        "color": "yellow",
+                        "text": "Group kept separate"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((label_replace(((sum by (reason) (increase(gather_ingest_object_type_metrics_plans_total{job=\"$gather_job\",instance=~\"${gather_instance}\",decision=\"rejected\"}[$__range]))) > 0), \"decision\", \"Rejected plan\", \"\", \".*\")), \"state\", \"Rejected\", \"\", \".*\") or label_replace((label_replace(((sum by (reason) (increase(gather_ingest_object_type_metrics_provided_groups_skipped_total{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range]))) > 0), \"decision\", \"Skipped group\", \"\", \".*\")), \"state\", \"Group kept separate\", \"\", \".*\")",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Events",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "decision": 0,
+              "reason": 1,
+              "Value": 2,
+              "state": 3
+            },
+            "renameByName": {
+              "decision": "Outcome",
+              "reason": "Reason",
+              "Value": "Events",
+              "state": "State"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "type": "row",
+      "title": "Per-object-type metrics in Druid",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 103,
+        "w": 24,
+        "h": 1
+      },
+      "description": "Overlord JMX telemetry for selected Druid instances in the same deployment. This section measures Druid task acceptance and terminal task state."
+    },
+    {
+      "id": 34,
+      "type": "stat",
+      "title": "Druid support by Overlord instance",
+      "description": "Supported means the selected Overlord exposes the feature MBean. Metric missing means Prometheus can scrape the target but the support metric is absent (check the selected service, Druid patch, and exporter configuration). Exporter down means the target scrape failed. No usable data means no result was returned; a red panel warning indicates a query error and must be inspected before diagnosing a missing target. This image serves JMX on port 9123.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 104,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No usable data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "gray",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Unsupported",
+                  "color": "orange"
+                },
+                "1": {
+                  "text": "Supported",
+                  "color": "green"
+                },
+                "-2": {
+                  "text": "Exporter down",
+                  "color": "red"
+                },
+                "-1": {
+                  "text": "Metric missing",
+                  "color": "orange"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(druid_object_type_metrics_supported{job=\"$overlord_job\",instance=~\"${overlord_instance}\"} and on(job, instance) (up{job=\"$overlord_job\",instance=~\"${overlord_instance}\"} == 1)) or on(job, instance) (up{job=\"$overlord_job\",instance=~\"${overlord_instance}\"} - 2)",
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 35,
+      "type": "stat",
+      "title": "Mapped tasks accepted by Druid",
+      "description": "Overlord acceptances in the selected time range. Parent counts cover refresh, append, or reindex tasks with a metric map. Worker counts include attempts created by retries. Task acceptance indicates that Druid received the narrowed spec. Missing samples are not zero: first check the Overlord support panel and select a range containing at least two scrapes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 104,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No counter data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (increase(druid_object_type_metrics_parent_tasks_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\"}[$__range]))",
+          "legendFormat": "Parent tasks",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum (increase(druid_object_type_metrics_child_tasks_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\"}[$__range]))",
+          "legendFormat": "Worker attempts",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 36,
+      "type": "stat",
+      "title": "Mapped task outcomes in Druid",
+      "description": "Persisted terminal task states in the selected time range. A successful parent completes the whole ingestion. Worker attempts can fail and retry before the parent succeeds. Repeated parent failures indicate a problem with the ingestion. Missing samples are not zero: first check the Overlord support panel and select a range containing at least two scrapes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 104,
+        "w": 8,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No counter data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "parent failed"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.001,
+                      "color": "red"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "child failed"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.001,
+                      "color": "yellow"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (role,status) (increase(druid_object_type_metrics_completed_tasks_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\"}[$__range]))",
+          "legendFormat": "{{role}} {{status}}",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 28
+        },
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 37,
+      "type": "timeseries",
+      "title": "Mean metric columns in accepted worker specs",
+      "description": "For each accepted worker attempt, Druid records the selected column count and the width of the parent metricsSpec. The two series share the same set of worker attempts. Gaps indicate intervals without usable observations. This graph needs worker acceptances within its rate window; idle periods have gaps. If the entire graph is empty, check the Overlord support panel and JMX target selection. Column counts are informational, not universal good/bad memory thresholds; the chart remains deployment-wide.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 110,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No worker data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "decimals": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Full parent spec"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Worker spec"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(druid_object_type_metrics_child_columns_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\",schema=\"wide\"}[$__rate_interval])) / (sum(rate(druid_object_type_metrics_child_tasks_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "Full parent spec",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(druid_object_type_metrics_child_columns_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\",schema=\"narrow\"}[$__rate_interval])) / (sum(rate(druid_object_type_metrics_child_tasks_total{job=\"$overlord_job\",instance=~\"${overlord_instance}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "Worker spec",
+          "range": true,
+          "instant": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "type": "row",
+      "title": "Object-type row-count cache",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 118,
+        "w": 24,
+        "h": 1
+      },
+      "description": "Cache samples for the selected Grouping tenant and Grouping datasource. Gather estimates the peak rows for an object type within one target segment time chunk over the sampled lookback."
+    },
+    {
+      "id": 39,
+      "type": "table",
+      "title": "Cached peak rows by object type",
+      "description": "Shows the 20 largest cached row estimates for the selection. Each estimate is the peak ingested rows in a single target segment time chunk during the lookback. Uses the newest cache sample for each tenant, datasource, and segment period. Tenant, datasource, segment period and object type are separate sortable/filterable columns. Datasource display names omit the duplicated tenant UUID; full identifiers remain available through Inspect data. Row volume is informational and is not assigned health severity.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 119,
+        "w": 24,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tenant"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 290
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datasource"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Segment period"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Peak rows"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datasource"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "npav-ts-metrics": {
+                        "text": "Metrics · raw"
+                      },
+                      "npav-ts-metrics-1m": {
+                        "text": "Metrics · 1m"
+                      },
+                      "npav-ts-metrics-15m": {
+                        "text": "Metrics · 15m"
+                      },
+                      "npav-ts-metrics-1h": {
+                        "text": "Metrics · 1h"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Segment period"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "PT1H": {
+                        "text": "1 hour"
+                      },
+                      "P1D": {
+                        "text": "1 day"
+                      },
+                      "P1W": {
+                        "text": "1 week"
+                      },
+                      "P1M": {
+                        "text": "1 month"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Peak rows"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(label_replace(label_replace((topk(20, max by (tenant, datasource, segment_period, object_type) (gather_ingest_object_type_metrics_cache_rows{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"} and on(job, instance, tenant, datasource, segment_period) (gather_ingest_object_type_metrics_cache_updated_at_seconds{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"} == on(tenant, datasource, segment_period) group_left max by (tenant, datasource, segment_period) (gather_ingest_object_type_metrics_cache_updated_at_seconds{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"}))))), \"datasource_name\", \"$1\", \"datasource\", \"(.+)\"), \"datasource_name\", \"$1\", \"datasource\", \"^[0-9a-fA-F-]{36}-(.+)$\"))",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Peak rows",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "datasource": true
+            },
+            "indexByName": {
+              "tenant": 0,
+              "datasource_name": 1,
+              "segment_period": 2,
+              "object_type": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "tenant": "Tenant",
+              "datasource_name": "Datasource",
+              "segment_period": "Segment period",
+              "object_type": "Object type",
+              "Value": "Peak rows"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "type": "table",
+      "title": "Row-count cache age",
+      "description": "Elapsed time since the newest cache update for each selected tenant and datasource. Age grows while the sample remains unchanged. A blank result means no cache entry was reported for the selection.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 131,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datasource"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "npav-ts-metrics": {
+                        "text": "Metrics · raw"
+                      },
+                      "npav-ts-metrics-1m": {
+                        "text": "Metrics · 1m"
+                      },
+                      "npav-ts-metrics-15m": {
+                        "text": "Metrics · 15m"
+                      },
+                      "npav-ts-metrics-1h": {
+                        "text": "Metrics · 1h"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Period"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "PT1H": {
+                        "text": "1 hour"
+                      },
+                      "P1D": {
+                        "text": "1 day"
+                      },
+                      "P1W": {
+                        "text": "1 week"
+                      },
+                      "P1M": {
+                        "text": "1 month"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sample age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sample age"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(label_replace((clamp_min(time() - max by (tenant, datasource, segment_period) (gather_ingest_object_type_metrics_cache_updated_at_seconds{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"}), 0)), \"datasource_name\", \"$1\", \"datasource\", \"(.+)\"), \"datasource_name\", \"$1\", \"datasource\", \"^[0-9a-fA-F-]{36}-(.+)$\")",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Tenant",
+            "desc": false
+          },
+          {
+            "displayName": "Datasource",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "datasource": true
+            },
+            "indexByName": {
+              "tenant": 0,
+              "datasource_name": 1,
+              "segment_period": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "tenant": "Tenant",
+              "datasource_name": "Datasource",
+              "segment_period": "Period",
+              "Value": "Sample age"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "type": "table",
+      "title": "Row-count cache lookback",
+      "description": "The number of hours Gather sampled for the newest cache entry for each selected tenant and datasource.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 131,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datasource"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "npav-ts-metrics": {
+                        "text": "Metrics · raw"
+                      },
+                      "npav-ts-metrics-1m": {
+                        "text": "Metrics · 1m"
+                      },
+                      "npav-ts-metrics-15m": {
+                        "text": "Metrics · 15m"
+                      },
+                      "npav-ts-metrics-1h": {
+                        "text": "Metrics · 1h"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Period"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "PT1H": {
+                        "text": "1 hour"
+                      },
+                      "P1D": {
+                        "text": "1 day"
+                      },
+                      "P1W": {
+                        "text": "1 week"
+                      },
+                      "P1M": {
+                        "text": "1 month"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lookback"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "h"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lookback"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(label_replace((max by (tenant, datasource, segment_period) (gather_ingest_object_type_metrics_cache_lookback_hours{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"} and on(job, instance, tenant, datasource, segment_period) (gather_ingest_object_type_metrics_cache_updated_at_seconds{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"} == on(tenant, datasource, segment_period) group_left max by (tenant, datasource, segment_period) (gather_ingest_object_type_metrics_cache_updated_at_seconds{job=\"$gather_job\",instance=~\"${gather_instance}\",tenant=~\"${grouping_tenant}\",datasource=~\"${grouping_datasource}\"})))), \"datasource_name\", \"$1\", \"datasource\", \"(.+)\"), \"datasource_name\", \"$1\", \"datasource\", \"^[0-9a-fA-F-]{36}-(.+)$\")",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Tenant",
+            "desc": false
+          },
+          {
+            "displayName": "Datasource",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "datasource": true
+            },
+            "indexByName": {
+              "tenant": 0,
+              "datasource_name": 1,
+              "segment_period": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "tenant": "Tenant",
+              "datasource_name": "Datasource",
+              "segment_period": "Period",
+              "Value": "Lookback"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "type": "row",
+      "title": "Grouping decisions by operation",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 139,
+        "w": 24,
+        "h": 1
+      },
+      "description": "Gather planning decisions for refresh, append, and reindex on the selected deployment. Counts use the selected time range."
+    },
+    {
+      "id": 43,
+      "type": "table",
+      "title": "Planning decisions by operation",
+      "description": "One row per operation with Applied, Bypassed and Rejected counts over the selected range. Applied means a verified narrowed metrics spec was generated; it does not guarantee a multi-type group. Bypass can be expected for disabled grouping or single-worker tasks, so it is informational. Any observed rejection is red because planning prevented submission. Counts are Prometheus increase estimates, rounded for display. Missing matrix cells remain Unknown, not zero.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 140,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Operation"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bypassed"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rejected"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "blue"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bypassed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "gray"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rejected"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 0.001,
+                      "color": "red"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation, decision) (increase(gather_ingest_object_type_metrics_operations_total{job=\"$gather_job\",instance=~\"${gather_instance}\"}[$__range]))",
+          "range": false,
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Operation",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "decision",
+            "rowField": "operation",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "operation\\decision": 0,
+              "applied": 1,
+              "bypassed": 2,
+              "rejected": 3
+            },
+            "renameByName": {
+              "operation\\decision": "Operation",
+              "applied": "Applied",
+              "bypassed": "Bypassed",
+              "rejected": "Rejected"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "type": "table",
+      "title": "Operation exceptions by reason",
+      "description": "Positive observed operation rejections and bypasses in the selected range. Rejections are red; APPEND metadata-unavailable fallback is amber; configuration and single-worker bypasses are informational. Empty results can mean no positive events or missing telemetry. Counts are rounded estimates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 140,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unknown",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "minWidth": 90,
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Events"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Rejected": {
+                        "color": "red",
+                        "text": "Rejected"
+                      },
+                      "Metadata unavailable": {
+                        "color": "yellow",
+                        "text": "Metadata unavailable"
+                      },
+                      "Expected bypass": {
+                        "color": "blue",
+                        "text": "Expected bypass"
+                      },
+                      "Group kept separate": {
+                        "color": "yellow",
+                        "text": "Group kept separate"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(label_replace((sum by (operation, decision, reason) (increase(gather_ingest_object_type_metrics_operations_total{job=\"$gather_job\",instance=~\"${gather_instance}\",decision=\"rejected\"}[$__range])) > 0), \"state\", \"Rejected\", \"\", \".*\")) or (label_replace((sum by (operation, decision, reason) (increase(gather_ingest_object_type_metrics_operations_total{job=\"$gather_job\",instance=~\"${gather_instance}\",decision=\"bypassed\",reason=\"metadata_unavailable\"}[$__range])) > 0), \"state\", \"Metadata unavailable\", \"\", \".*\")) or (label_replace((sum by (operation, decision, reason) (increase(gather_ingest_object_type_metrics_operations_total{job=\"$gather_job\",instance=~\"${gather_instance}\",decision=\"bypassed\",reason!=\"metadata_unavailable\"}[$__range])) > 0), \"state\", \"Expected bypass\", \"\", \".*\"))",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Events",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "operation": 0,
+              "decision": 1,
+              "reason": 2,
+              "Value": 3,
+              "state": 4
+            },
+            "renameByName": {
+              "operation": "Operation",
+              "decision": "Decision",
+              "reason": "Reason",
+              "state": "State",
+              "Value": "Events"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "editable": true,
+  "links": []
+}

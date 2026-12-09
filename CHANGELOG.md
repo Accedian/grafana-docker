@@ -1,3 +1,4 @@
+* Feat - Add the Druid Ingestion dashboard to show task activity, worker slot usage, Gather scheduling errors, and per-object-type ingestion metrics, with color-coded thresholds for capacity and errors. [Asana](https://app.asana.com/1/5557457880942/project/1212750554433839/task/1210044346778849?focus=true)
 ## Current Release
 ### 0.247.0
 **Release Date:** Mon Dec  7 14:37:41 UTC 2026
