@@ -148,7 +148,12 @@ grafana:
         caCertPem: ""
         allowPrivate: false
     notificationPolicy:
-      managed: false
+      # When true and a customer contact point is enabled, file-provision a
+      # default policy whose receiver is pca-customer-email (or webhook).
+      # Grafana still seeds grafana-default-email / <example@email.com> as a
+      # built-in contact point; we do not reuse that uid. Set false to leave
+      # the built-in default for UI editing.
+      managed: true
       groupWait: "30s"
       groupInterval: "5m"
       repeatInterval: "4h"

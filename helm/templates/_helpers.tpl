@@ -134,6 +134,15 @@ true
 {{- end -}}
 {{- end }}
 
+{{/* Default notification-policy receiver: KOTS email, else webhook. Never grafana-default-email. */}}
+{{- define "grafana.customerDefaultReceiver" -}}
+{{- if include "grafana.customerEmailEnabled" . -}}
+pca-customer-email
+{{- else if include "grafana.customerWebhookEnabled" . -}}
+pca-customer-webhook
+{{- end -}}
+{{- end }}
+
 {{- define "grafana.customerResetPolicies" -}}
 {{- $alerting := default dict .Values.grafana.alerting -}}
 {{- $np := default dict $alerting.notificationPolicy -}}

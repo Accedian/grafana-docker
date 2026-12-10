@@ -328,6 +328,11 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         )
         self.assertIn('addresses: "ops$$alerts@example.com;other@example.com"', rendered)
         self.assertIn("name: pca-customer-email", rendered)
+        self.assertIn("customer-notification-policies.yaml", rendered)
+        self.assertIn("receiver: pca-customer-email", rendered)
+        self.assertNotIn("grafana-default-email", rendered)
+        self.assertNotIn("example@email.com", rendered)
+        self.assertNotIn("name: pca-unrouted-default", rendered)
         self.assertIn("defaultMode: 0440", rendered)
         self.assertIn("/var/run/secrets/grafana-smtp", rendered)
         self.assertIn("/var/run/secrets/grafana-security", rendered)
@@ -353,8 +358,9 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         self.assertIn("BEGIN CERTIFICATE", rendered)
         self.assertIn("name: PCA_GRAFANA_WEBHOOK_AUTH_SECRET", rendered)
         self.assertIn("secretKeyRef:", rendered)
-        self.assertIn("pca-unrouted-default", rendered)
-        self.assertIn("- ['audience', '=', 'customer']", rendered)
+        self.assertIn("receiver: pca-customer-webhook", rendered)
+        self.assertNotIn("grafana-default-email", rendered)
+        self.assertNotIn("name: pca-unrouted-default", rendered)
 
         basic = helm_template(
             "--set", "grafana.alerting.contactPoints.webhook.enabled=true",
@@ -381,7 +387,12 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         self.assertIn("receiver: pca-customer-email", managed)
         self.assertIn("receiver: pca-customer-webhook", managed)
         self.assertNotIn("resetPolicies:", managed)
-        self.assertNotIn("deleteContactPoints:", managed)
+        self.assertNotIn("grafana-default-email", managed)
+        self.assertNotIn("name: pca-unrouted-default", managed)
+        self.assertIn("deleteContactPoints:", managed)
+        self.assertIn("uid: pca-unrouted-default", managed)
+        self.assertNotIn("uid: pca-customer-email", managed.split("deleteContactPoints:", 1)[1])
+        self.assertNotIn("uid: pca-customer-webhook", managed.split("deleteContactPoints:", 1)[1])
 
         reset = helm_template(
             "--set", "grafana.alerting.notificationPolicy.resetPoliciesOnDisable=true",
@@ -397,6 +408,20 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         self.assertNotIn("resetPolicies:", unlocked)
         self.assertNotIn("customer-notification-policies.yaml", unlocked)
         self.assertNotIn("deleteContactPoints:", unlocked)
+
+    def test_email_enabled_uses_kots_contact_point_as_default_receiver(self):
+        rendered = helm_template(
+            "--set", "grafana.smtp.enabled=true",
+            "--set-string", "grafana.smtp.host=smtp.example.com:587",
+            "--set-string", "grafana.smtp.fromAddress=alerts@example.com",
+            "--set", "grafana.alerting.contactPoints.email.enabled=true",
+            "--set-string", "grafana.alerting.contactPoints.email.addresses=ops@example.com",
+        )
+        policies = rendered.split("customer-notification-policies.yaml:", 1)[1].split("kind:", 1)[0]
+        self.assertIn("receiver: pca-customer-email", policies)
+        self.assertNotIn("receiver: pca-unrouted-default", policies)
+        self.assertNotIn("grafana-default-email", rendered)
+        self.assertNotIn("example@email.com", rendered)
 
     def test_disable_one_contact_point_rewrites_managed_policy_then_deletes(self):
         rendered = helm_template(

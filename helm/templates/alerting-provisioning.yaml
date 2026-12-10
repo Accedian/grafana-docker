@@ -39,17 +39,6 @@ data:
     apiVersion: 1
 {{- if or $managed $emailEnabled $webhookEnabled }}
     contactPoints:
-{{- if $managed }}
-      - orgId: 1
-        name: pca-unrouted-default
-        receivers:
-          - uid: pca-unrouted-default
-            type: webhook
-            disableResolveMessage: true
-            settings:
-              url: http://127.0.0.1:9
-              httpMethod: POST
-{{- end }}
 {{- if $emailEnabled }}
       - orgId: 1
         name: pca-customer-email
@@ -85,7 +74,7 @@ data:
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if and $canDeleteContactPoints (or (not $emailEnabled) (not $webhookEnabled) $resetPolicies) }}
+{{- if and $canDeleteContactPoints (or (not $emailEnabled) (not $webhookEnabled) $resetPolicies $managed) }}
     deleteContactPoints:
 {{- if not $emailEnabled }}
       - orgId: 1
@@ -95,10 +84,9 @@ data:
       - orgId: 1
         uid: pca-customer-webhook
 {{- end }}
-{{- if $resetPolicies }}
+{{- /* Drop the former silent root receiver; default policy now uses the KOTS CP. */}}
       - orgId: 1
         uid: pca-unrouted-default
-{{- end }}
 {{- end }}
 {{- if or $managed $resetPolicies }}
   customer-notification-policies.yaml: |
@@ -106,23 +94,19 @@ data:
 {{- if $managed }}
     policies:
       - orgId: 1
-        receiver: pca-unrouted-default
+        receiver: {{ include "grafana.customerDefaultReceiver" . | trim }}
         group_by:
           - grafana_folder
           - alertname
         group_wait: {{ default "30s" $np.groupWait | quote }}
         group_interval: {{ default "5m" $np.groupInterval | quote }}
         repeat_interval: {{ default "4h" $np.repeatInterval | quote }}
+{{- if and $emailEnabled $webhookEnabled }}
         routes:
-{{- if $emailEnabled }}
           - receiver: pca-customer-email
             object_matchers:
               - ['audience', '=', 'customer']
-{{- if and $emailEnabled $webhookEnabled }}
             continue: true
-{{- end }}
-{{- end }}
-{{- if $webhookEnabled }}
           - receiver: pca-customer-webhook
             object_matchers:
               - ['audience', '=', 'customer']
