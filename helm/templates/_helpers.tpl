@@ -106,6 +106,19 @@ Create the name of the service account to use
 {{- printf "$__file{%s}" . | quote -}}
 {{- end }}
 
+{{/* Secret name for GF_SECURITY_SECRET_KEY. Empty values still mount the
+     PCA Secret grafana-security-secret-key (optional) so a leftover
+     grafana.ini $__file expander cannot crash the pod. */}}
+{{- define "grafana.securitySecretName" -}}
+{{- $security := default dict .Values.grafana.security -}}
+{{- $name := default "" $security.secretKeyExistingSecret | toString | trim -}}
+{{- if $name -}}
+{{- $name -}}
+{{- else -}}
+grafana-security-secret-key
+{{- end -}}
+{{- end }}
+
 {{/* Boolean helpers return the string "true" or empty. */}}
 {{- define "grafana.customerEmailEnabled" -}}
 {{- $smtp := default dict .Values.grafana.smtp -}}

@@ -276,6 +276,45 @@ class CustomerK8sAlertRulesTest(unittest.TestCase):
         self.assertIn("install_grafana_ca_bundle", run)
         self.assertNotIn("cat \"$ca_file\" >&", run)
         self.assertIn("PRIVATE KEY", run)
+        self.assertIn("drop_missing_file_expander_env", run)
+        self.assertIn("strip_missing_file_expanders_from_ini", run)
+
+    def test_run_sh_drops_missing_secret_key_file_expander(self):
+        run = (ROOT / "run.sh").read_text()
+        start = run.find("drop_missing_file_expander_env()")
+        end = run.find("drop_missing_file_expander_env GF_SMTP_PASSWORD")
+        self.assertNotEqual(start, -1)
+        self.assertGreater(end, start)
+        funcs = run[start:end]
+        script = (
+            "set -e\n"
+            + funcs
+            + r"""
+missing=/tmp/grafana-missing-secret-key-$$
+GF_SECURITY_SECRET_KEY='$__file{'"$missing"'}'
+drop_missing_file_expander_env GF_SECURITY_SECRET_KEY
+if [ -n "${GF_SECURITY_SECRET_KEY+x}" ]; then
+  echo "expected GF_SECURITY_SECRET_KEY to be unset" >&2
+  exit 1
+fi
+ini=$(mktemp)
+printf '[security]\nsecret_key = $__file{%s}\ncookie_secure = true\n' "$missing" > "$ini"
+strip_missing_file_expanders_from_ini "$ini"
+if grep -F '$__file{' "$ini"; then
+  echo "expected missing file expander to be stripped from grafana.ini" >&2
+  exit 1
+fi
+grep -F 'cookie_secure = true' "$ini" >/dev/null
+rm -f "$ini"
+"""
+        )
+        completed = subprocess.run(
+            ["bash", "-c", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
         true_at = run.find("\n  true)\n")
         false_at = run.find("\n  false)\n")
         copy_alerts = run.find('cp "$k8s_alerts_src" "$k8s_alerts_dest"')
@@ -300,6 +339,10 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         self.assertNotIn("type: email", rendered)
         self.assertNotIn("GF_SMTP_PASSWORD:", rendered)
         self.assertNotIn("GF_SECURITY_SECRET_KEY:", rendered)
+        self.assertIn("name: grafana-security", rendered)
+        self.assertIn('secretName: "grafana-security-secret-key"', rendered)
+        self.assertIn("optional: true", rendered)
+        self.assertIn("/var/run/secrets/grafana-security", rendered)
         self.assertNotIn("PCA_GRAFANA_WEBHOOK_AUTH_SECRET", rendered)
         self.assertNotIn("kind: NetworkPolicy", rendered)
         for marker in SECRET_MARKERS:

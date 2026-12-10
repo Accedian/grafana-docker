@@ -99,8 +99,10 @@ grafana:
     cookieSecure: true
     # Lax permits the top-level OIDC authorization-code callback.
     cookieSameSite: lax
-    # Empty keeps Grafana's built-in default key so existing grafana.db files
-    # stay decryptable. Umbrella charts set this on fresh installs only.
+    # Empty still optionally mounts grafana-security-secret-key (aod-deployer
+    # creates that Secret) but does not set GF_SECURITY_SECRET_KEY. Set this
+    # to emit $__file for security.secret_key. Existing grafana.db files keep
+    # Grafana's built-in default key until the umbrella chart opts in.
     secretKeyExistingSecret: ""
     secretKeyKey: "secret-key"
 

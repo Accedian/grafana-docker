@@ -208,6 +208,52 @@ stage_grafana_file_secret() {
 stage_grafana_file_secret /var/run/secrets/grafana-smtp/password smtp-password GF_SMTP_PASSWORD
 stage_grafana_file_secret /var/run/secrets/grafana-security/secret-key secret-key GF_SECURITY_SECRET_KEY
 
+# Grafana expands every $__file{path} in env and grafana.ini at startup. If
+# the ConfigMap or a leftover PVC grafana.ini points at a Secret that is not
+# mounted yet, drop the expander instead of CrashLoopBackOff.
+drop_missing_file_expander_env() {
+  local env_name="$1"
+  local val path
+  eval "val=\"\${${env_name}-}\""
+  case "$val" in
+    '$__file{'*)
+      path="${val#\$__file\{}"
+      path="${path%\}}"
+      if [ -n "$path" ] && [ ! -e "$path" ]; then
+        unset "$env_name"
+      fi
+      ;;
+  esac
+}
+
+strip_missing_file_expanders_from_ini() {
+  local ini="$1"
+  local tmp line path
+  if [ ! -f "$ini" ] || [ ! -w "$ini" ]; then
+    return 0
+  fi
+  tmp="${ini}.tmp.$$"
+  : > "$tmp"
+  while IFS= read -r line || [ -n "$line" ]; do
+    path=""
+    case "$line" in
+      *'$__file{'*)
+        path="${line#*\$__file\{}"
+        path="${path%%\}*}"
+        if [ -n "$path" ] && [ ! -e "$path" ]; then
+          continue
+        fi
+        ;;
+    esac
+    printf '%s\n' "$line" >> "$tmp"
+  done < "$ini"
+  mv -f "$tmp" "$ini"
+}
+
+drop_missing_file_expander_env GF_SMTP_PASSWORD
+drop_missing_file_expander_env GF_SECURITY_SECRET_KEY
+strip_missing_file_expanders_from_ini "$GF_PATHS_CONFIG"
+
 # Migrate legacy Prometheus datasource UID -> 'prometheus' everywhere it is referenced.
 if [ -f "$GF_PATHS_DATA/grafana.db" ] && command -v sqlite3 >/dev/null 2>&1; then
     OLD_PROM_UID=$(sqlite3 "$GF_PATHS_DATA/grafana.db" \

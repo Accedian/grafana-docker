@@ -131,11 +131,9 @@ spec:
               mountPath: /var/run/secrets/grafana-smtp
               readOnly: true
             {{- end }}
-            {{- if $security.secretKeyExistingSecret }}
             - name: grafana-security
               mountPath: /var/run/secrets/grafana-security
               readOnly: true
-            {{- end }}
             {{- if $smtp.caCertExistingSecret }}
             - name: grafana-ca
               mountPath: /var/run/secrets/grafana-ca
@@ -173,15 +171,14 @@ spec:
               - key: {{ default "password" $smtp.passwordKey | quote }}
                 path: password
         {{- end }}
-        {{- if $security.secretKeyExistingSecret }}
         - name: grafana-security
           secret:
-            secretName: {{ $security.secretKeyExistingSecret | quote }}
+            secretName: {{ include "grafana.securitySecretName" . | quote }}
+            optional: true
             defaultMode: 0440
             items:
               - key: {{ default "secret-key" $security.secretKeyKey | quote }}
                 path: secret-key
-        {{- end }}
         {{- if $smtp.caCertExistingSecret }}
         - name: grafana-ca
           secret:
