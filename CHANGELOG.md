@@ -1,3 +1,4 @@
+* Chore - Simplify Helm validation of the Grafana publicOrigin, NetworkPolicy peers and activation ConfigMap name; the Kubernetes API validates the rest.
 ## Current Release
 ### 0.248.0
 **Release Date:** Fri Dec 11 13:58:46 UTC 2026
