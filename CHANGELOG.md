@@ -9,6 +9,7 @@
 * Fix - Upgrade Grafana OSS from 12.1.0 to 12.1.1 so Unified Alerting child-policy Contact point dropdowns populate.
 * Fix - File-provision a default notification policy whose receiver is `pca-customer-email` (or webhook) so Grafana's built-in `grafana-default-email` / `<example@email.com>` is not the live default.
 * Fix - Always optionally mount `grafana-security-secret-key` and drop `$__file` expanders when the Secret is missing so Grafana does not CrashLoop on `security.secret_key`.
+* Fix - Mount `grafana-alerting-provisioning` as a directory at `/var/run/grafana-alerting-provisioning` (no ConfigMap subPath onto `/tmp/provisioning/alerting`) and copy CPs/policies onto Grafana's provisioning dest.
 ## Previous Releases
 * Feat - Add Grafana Generic OAuth with PKCE, deployment-derived endpoints and discovery organization, authenticated UserInfo identity lookup, bounded public-client-ID discovery from Skylight-AAA, and upstream session termination on logout for Zitadel SSO.
 * Fix - Skip Zitadel OAuth discovery when analytics-lite omits the identity provider, retain local Grafana login, and restart Grafana when the auth configuration changes.

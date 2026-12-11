@@ -36,7 +36,8 @@ printf 'security-test-key\n' > "$workdir/secrets/security/secret-key"
 chmod 0400 "$workdir/secrets/smtp/password" "$workdir/secrets/security/secret-key"
 chown 0:0 "$workdir/secrets/smtp/password" "$workdir/secrets/security/secret-key" 2>/dev/null || true
 
-cat > "$workdir/customer-contact-points.yaml" <<'EOF'
+mkdir -p "$workdir/alerting-cm"
+cat > "$workdir/alerting-cm/customer-contact-points.yaml" <<'EOF'
 apiVersion: 1
 contactPoints:
   - orgId: 1
@@ -72,7 +73,7 @@ docker run -d --name grafana-alerting-smoke \
   -e 'GF_SECURITY_SECRET_KEY=$__file{/var/run/secrets/grafana-security/secret-key}' \
   -v "$workdir/secrets/smtp:/var/run/secrets/grafana-smtp:ro" \
   -v "$workdir/secrets/security:/var/run/secrets/grafana-security:ro" \
-  -v "$workdir/customer-contact-points.yaml:/tmp/provisioning/alerting/customer-contact-points.yaml:ro" \
+  -v "$workdir/alerting-cm:/var/run/grafana-alerting-provisioning:ro" \
   -v "$workdir/data:/var/lib/grafana" \
   "$IMAGE" >/dev/null
 

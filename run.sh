@@ -107,6 +107,25 @@ if [ "z$DONT_COPY_STOCK_DASHBOARDS"  = "z" ]; then
     done
 fi
 
+# Helm mounts grafana-alerting-provisioning as a directory (not subPath files
+# under /tmp/provisioning/alerting). Copy after stock provisioning so Grafana's
+# dest tree gets CPs/policies even when KOTS left those subPaths off the STS.
+copy_helm_alerting_provisioning() {
+  local src_dir="/var/run/grafana-alerting-provisioning"
+  local dest_dir="$GF_PATHS_PROVISIONING/alerting"
+  local f
+  if [ ! -d "$src_dir" ]; then
+    return 0
+  fi
+  mkdir -p "$dest_dir"
+  for f in customer-contact-points.yaml customer-notification-policies.yaml; do
+    if [ -f "$src_dir/$f" ]; then
+      cp "$src_dir/$f" "$dest_dir/$f"
+    fi
+  done
+}
+copy_helm_alerting_provisioning
+
 # Kubernetes-only customer starter alerts. Docker Swarm (env unset) must not
 # load or tombstone Customer Alerts (k8s) rules. Helm sets the flag to "true"
 # or "false" explicitly. "false" copies deleteRules so grafana.db drops the

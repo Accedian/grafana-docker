@@ -9,7 +9,6 @@
 {{- $webhookEnabled := include "grafana.customerWebhookEnabled" . }}
 {{- $authType := default "none" $webhook.authType }}
 {{- $webhookAuth := and $webhookEnabled (has $authType (list "bearer" "basic")) }}
-{{- $mountPolicies := include "grafana.renderNotificationPolicies" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -116,16 +115,12 @@ spec:
             - name: prometheus-datasource
               mountPath: /tmp/provisioning/datasources/prometheus-datasource.yaml
               subPath: prometheus-datasource.yaml
-            - name: alerting-provisioning
-              mountPath: /tmp/provisioning/alerting/customer-contact-points.yaml
-              subPath: customer-contact-points.yaml
+            # Whole ConfigMap directory (no subPath). File subPaths onto the
+            # image's /tmp/provisioning/alerting/ do not land on an existing
+            # StatefulSet when KOTS/SSA does not merge new volumeMounts.
+            - name: grafana-alerting-provisioning
+              mountPath: /var/run/grafana-alerting-provisioning
               readOnly: true
-            {{- if $mountPolicies }}
-            - name: alerting-provisioning
-              mountPath: /tmp/provisioning/alerting/customer-notification-policies.yaml
-              subPath: customer-notification-policies.yaml
-              readOnly: true
-            {{- end }}
             {{- if and (default false $smtp.enabled) $smtp.existingSecret }}
             - name: grafana-smtp
               mountPath: /var/run/secrets/grafana-smtp
@@ -159,9 +154,11 @@ spec:
         - name: prometheus-datasource
           configMap:
             name: prometheus-datasource
-        - name: alerting-provisioning
+        - name: grafana-alerting-provisioning
           configMap:
             name: {{ include "grafana.fullname" . }}-alerting-provisioning
+            optional: true
+            defaultMode: 0444
         {{- if and (default false $smtp.enabled) $smtp.existingSecret }}
         - name: grafana-smtp
           secret:

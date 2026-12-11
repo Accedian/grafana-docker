@@ -278,6 +278,14 @@ class CustomerK8sAlertRulesTest(unittest.TestCase):
         self.assertIn("PRIVATE KEY", run)
         self.assertIn("drop_missing_file_expander_env", run)
         self.assertIn("strip_missing_file_expanders_from_ini", run)
+        self.assertIn("copy_helm_alerting_provisioning", run)
+        self.assertIn("/var/run/grafana-alerting-provisioning", run)
+        copy_at = run.find("copy_helm_alerting_provisioning")
+        stock_at = run.find('cp -R /tmp/provisioning/. "$GF_PATHS_PROVISIONING/"')
+        k8s_at = run.find('cp "$k8s_alerts_src" "$k8s_alerts_dest"')
+        self.assertNotEqual(copy_at, -1)
+        self.assertLess(stock_at, copy_at)
+        self.assertLess(copy_at, k8s_at)
 
     def test_run_sh_drops_missing_secret_key_file_expander(self):
         run = (ROOT / "run.sh").read_text()
@@ -343,6 +351,10 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         self.assertIn('secretName: "grafana-security-secret-key"', rendered)
         self.assertIn("optional: true", rendered)
         self.assertIn("/var/run/secrets/grafana-security", rendered)
+        self.assertIn("/var/run/grafana-alerting-provisioning", rendered)
+        self.assertIn("name: grafana-alerting-provisioning", rendered)
+        self.assertNotIn("/tmp/provisioning/alerting/customer-contact-points.yaml", rendered)
+        self.assertNotIn("subPath: customer-contact-points.yaml", rendered)
         self.assertNotIn("PCA_GRAFANA_WEBHOOK_AUTH_SECRET", rendered)
         self.assertNotIn("kind: NetworkPolicy", rendered)
         for marker in SECRET_MARKERS:
@@ -379,6 +391,8 @@ class GrafanaAlertingHelmTest(unittest.TestCase):
         self.assertIn("defaultMode: 0440", rendered)
         self.assertIn("/var/run/secrets/grafana-smtp", rendered)
         self.assertIn("/var/run/secrets/grafana-security", rendered)
+        self.assertIn("/var/run/grafana-alerting-provisioning", rendered)
+        self.assertNotIn("subPath: customer-notification-policies.yaml", rendered)
         self.assertNotIn("subPath: ca.crt", rendered)
         for doc in configmap_docs(rendered):
             self.assertNotIn("ops$alerts@example.com", doc.replace("ops$$alerts@example.com", ""))
