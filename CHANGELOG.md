@@ -1,8 +1,10 @@
-* Fix - Remove Consul from operational platform workload readiness in PCA Service Health dashboard [Asana](https://app.asana.com/0/0/1221187421298315)
 ## Current Release
+### 0.249.0
+**Release Date:** Sun Dec 13 16:37:59 UTC 2026
+## Previous Releases
+* Fix - Remove Consul from operational platform workload readiness in PCA Service Health dashboard [Asana](https://app.asana.com/0/0/1221187421298315)
 ### 0.248.0
 **Release Date:** Fri Dec 11 13:58:46 UTC 2026
-## Previous Releases
 * Feat - Add the Druid Ingestion dashboard to show task activity, worker slot usage, Gather scheduling errors, and per-object-type ingestion metrics, with color-coded thresholds for capacity and errors. [Asana](https://app.asana.com/1/5557457880942/project/1212750554433839/task/1210044346778849?focus=true)
 ### 0.247.0
 **Release Date:** Mon Dec  7 14:37:41 UTC 2026
