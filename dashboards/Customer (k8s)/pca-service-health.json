@@ -1712,7 +1712,7 @@
       "panels": [
         {
           "datasource": "Prometheus",
-          "description": "Ready/desired replica ratio over time for each workload in the 'Operational platform' group (Deployments/StatefulSets/DaemonSets whose name starts with one of: tenant-orchestrator, skyweather, grafana, consul, nginx, replicated). GREEN = fully ready, ORANGE = partially ready, RED = no ready replicas (down), GAP = workload absent or scaled to 0. To fix a red/orange row: `kubectl describe` that workload and its pods, check events and logs, and any dependency it needs.",
+          "description": "Ready/desired replica ratio over time for each workload in the 'Operational platform' group (Deployments/StatefulSets/DaemonSets whose name starts with one of: tenant-orchestrator, skyweather, grafana, nginx, replicated). GREEN = fully ready, ORANGE = partially ready, RED = no ready replicas (down), GAP = workload absent or scaled to 0. To fix a red/orange row: `kubectl describe` that workload and its pods, check events and logs, and any dependency it needs.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -1793,7 +1793,7 @@
             {
               "datasource": "Prometheus",
               "editorMode": "code",
-              "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\",deployment=~\"(tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} / (kube_deployment_spec_replicas{namespace=~\"$namespace\",deployment=~\"(tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} > 0)",
+              "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\",deployment=~\"(tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} / (kube_deployment_spec_replicas{namespace=~\"$namespace\",deployment=~\"(tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} > 0)",
               "range": true,
               "instant": false,
               "refId": "A",
@@ -1802,7 +1802,7 @@
             {
               "datasource": "Prometheus",
               "editorMode": "code",
-              "expr": "kube_statefulset_status_replicas_ready{namespace=~\"$namespace\",statefulset=~\"(tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} / (kube_statefulset_replicas{namespace=~\"$namespace\",statefulset=~\"(tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} > 0)",
+              "expr": "kube_statefulset_status_replicas_ready{namespace=~\"$namespace\",statefulset=~\"(tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} / (kube_statefulset_replicas{namespace=~\"$namespace\",statefulset=~\"(tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} > 0)",
               "range": true,
               "instant": false,
               "refId": "B",
@@ -1811,7 +1811,7 @@
             {
               "datasource": "Prometheus",
               "editorMode": "code",
-              "expr": "kube_daemonset_status_number_ready{namespace=~\"$namespace\",daemonset=~\"(tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} / (kube_daemonset_status_desired_number_scheduled{namespace=~\"$namespace\",daemonset=~\"(tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} > 0)",
+              "expr": "kube_daemonset_status_number_ready{namespace=~\"$namespace\",daemonset=~\"(tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} / (kube_daemonset_status_desired_number_scheduled{namespace=~\"$namespace\",daemonset=~\"(tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} > 0)",
               "range": true,
               "instant": false,
               "refId": "C",
@@ -1918,7 +1918,7 @@
             {
               "datasource": "Prometheus",
               "editorMode": "code",
-              "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\",deployment!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} / (kube_deployment_spec_replicas{namespace=~\"$namespace\",deployment!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} > 0)",
+              "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\",deployment!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} / (kube_deployment_spec_replicas{namespace=~\"$namespace\",deployment!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} > 0)",
               "range": true,
               "instant": false,
               "refId": "A",
@@ -1927,7 +1927,7 @@
             {
               "datasource": "Prometheus",
               "editorMode": "code",
-              "expr": "kube_statefulset_status_replicas_ready{namespace=~\"$namespace\",statefulset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} / (kube_statefulset_replicas{namespace=~\"$namespace\",statefulset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} > 0)",
+              "expr": "kube_statefulset_status_replicas_ready{namespace=~\"$namespace\",statefulset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} / (kube_statefulset_replicas{namespace=~\"$namespace\",statefulset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} > 0)",
               "range": true,
               "instant": false,
               "refId": "B",
@@ -1936,7 +1936,7 @@
             {
               "datasource": "Prometheus",
               "editorMode": "code",
-              "expr": "kube_daemonset_status_number_ready{namespace=~\"$namespace\",daemonset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} / (kube_daemonset_status_desired_number_scheduled{namespace=~\"$namespace\",daemonset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|consul|nginx|replicated).*\"} > 0)",
+              "expr": "kube_daemonset_status_number_ready{namespace=~\"$namespace\",daemonset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} / (kube_daemonset_status_desired_number_scheduled{namespace=~\"$namespace\",daemonset!~\"(fedex|foxtrot|draftsman|ignite|sparkmaster|sparkworker|streamingapp|alertstream|latentapp|stitchit|gather|sky-topo|health-clinic|airflow|overlord|middlemanager|coordinator|historical|broker|router|kafka|zookeeper|namenode|secnamenode|datanode|minio|pca-minio|postgres|couchdb|dgraph|opensearch|rabbitmq|redis|valkey|alert-service|alert-export|analytics-streamer|report-service|zitadel|sky-zitadel-gw|skylight-aaa|cerbos|sensor-orch|sm-|yang-gateway|yang-postgres|ui-|users-ui|deployment-ui|weld-|foss-presenter|tenant-orchestrator|skyweather|grafana|nginx|replicated).*\"} > 0)",
               "range": true,
               "instant": false,
               "refId": "C",
