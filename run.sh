@@ -113,15 +113,24 @@ fi
 copy_helm_alerting_provisioning() {
   local src_dir="/var/run/grafana-alerting-provisioning"
   local dest_dir="$GF_PATHS_PROVISIONING/alerting"
-  local f
+  local f src
   if [ ! -d "$src_dir" ]; then
     return 0
   fi
   mkdir -p "$dest_dir"
   for f in customer-contact-points.yaml customer-notification-policies.yaml; do
-    if [ -f "$src_dir/$f" ]; then
-      cp "$src_dir/$f" "$dest_dir/$f"
+    src=""
+    # Kubernetes ConfigMap mounts are a projected dir: named files are
+    # symlinks into ..data/. -e follows those; fall back to ..data/$f.
+    if [ -e "$src_dir/$f" ]; then
+      src="$src_dir/$f"
+    elif [ -e "$src_dir/..data/$f" ]; then
+      src="$src_dir/..data/$f"
+    else
+      continue
     fi
+    cp -L "$src" "$dest_dir/$f"
+    echo "Copied Helm alerting provisioning $f"
   done
 }
 copy_helm_alerting_provisioning

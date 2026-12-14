@@ -280,6 +280,8 @@ class CustomerK8sAlertRulesTest(unittest.TestCase):
         self.assertIn("strip_missing_file_expanders_from_ini", run)
         self.assertIn("copy_helm_alerting_provisioning", run)
         self.assertIn("/var/run/grafana-alerting-provisioning", run)
+        self.assertIn('src_dir/..data/$f', run)
+        self.assertIn("cp -L", run)
         copy_at = run.find("copy_helm_alerting_provisioning")
         stock_at = run.find('cp -R /tmp/provisioning/. "$GF_PATHS_PROVISIONING/"')
         k8s_at = run.find('cp "$k8s_alerts_src" "$k8s_alerts_dest"')
@@ -314,6 +316,56 @@ if grep -F '$__file{' "$ini"; then
 fi
 grep -F 'cookie_secure = true' "$ini" >/dev/null
 rm -f "$ini"
+"""
+        )
+        completed = subprocess.run(
+            ["bash", "-c", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_copy_helm_alerting_follows_projected_volume(self):
+        run = (ROOT / "run.sh").read_text()
+        start = run.find("copy_helm_alerting_provisioning()")
+        end = run.find("\ncopy_helm_alerting_provisioning\n")
+        self.assertNotEqual(start, -1)
+        self.assertGreater(end, start)
+        func = run[start:end]
+        func = func.replace(
+            'local src_dir="/var/run/grafana-alerting-provisioning"',
+            'local src_dir="$TEST_SRC"',
+        )
+        func = func.replace(
+            'local dest_dir="$GF_PATHS_PROVISIONING/alerting"',
+            'local dest_dir="$TEST_DEST"',
+        )
+        script = (
+            "set -e\n"
+            + func
+            + r"""
+workdir=$(mktemp -d)
+trap 'rm -rf "$workdir"' EXIT
+TEST_SRC="$workdir/src"
+TEST_DEST="$workdir/dest/alerting"
+stamp="$TEST_SRC/..2024_projected"
+mkdir -p "$stamp" "$TEST_DEST"
+printf 'apiVersion: 1\n' > "$stamp/customer-contact-points.yaml"
+printf 'apiVersion: 1\npolicies: []\n' > "$stamp/customer-notification-policies.yaml"
+ln -s "$(basename "$stamp")" "$TEST_SRC/..data"
+ln -s "..data/customer-contact-points.yaml" "$TEST_SRC/customer-contact-points.yaml"
+ln -s "..data/customer-notification-policies.yaml" "$TEST_SRC/customer-notification-policies.yaml"
+copy_helm_alerting_provisioning
+test -f "$TEST_DEST/customer-contact-points.yaml"
+test -f "$TEST_DEST/customer-notification-policies.yaml"
+grep -F 'apiVersion: 1' "$TEST_DEST/customer-contact-points.yaml" >/dev/null
+# Named files absent; only ..data/ (atomic update window).
+rm -f "$TEST_SRC/customer-contact-points.yaml" "$TEST_SRC/customer-notification-policies.yaml"
+rm -f "$TEST_DEST/customer-contact-points.yaml" "$TEST_DEST/customer-notification-policies.yaml"
+copy_helm_alerting_provisioning
+test -f "$TEST_DEST/customer-contact-points.yaml"
+test -f "$TEST_DEST/customer-notification-policies.yaml"
 """
         )
         completed = subprocess.run(
