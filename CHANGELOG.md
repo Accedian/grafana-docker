@@ -1,8 +1,10 @@
-* Fix - Require the root Analytics `skylight-admin` grant for PCA Grafana OAuth login in both deployment-admin mapping modes. [Asana](https://app.asana.com/1/5557457880942/project/1207589627900678/task/1220146536430604?focus=true)
 ## Current Release
+### 0.250.0
+**Release Date:** Mon Dec 14 08:58:03 UTC 2026
+## Previous Releases
+* Fix - Require the root Analytics `skylight-admin` grant for PCA Grafana OAuth login in both deployment-admin mapping modes. [Asana](https://app.asana.com/1/5557457880942/project/1207589627900678/task/1220146536430604?focus=true)
 ### 0.249.0
 **Release Date:** Sun Dec 13 16:37:59 UTC 2026
-## Previous Releases
 * Fix - Remove Consul from operational platform workload readiness in PCA Service Health dashboard [Asana](https://app.asana.com/0/0/1221187421298315)
 ### 0.248.0
 **Release Date:** Fri Dec 11 13:58:46 UTC 2026
