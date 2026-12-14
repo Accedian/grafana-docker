@@ -1,3 +1,4 @@
+* Fix - Require the root Analytics `skylight-admin` grant for PCA Grafana OAuth login in both deployment-admin mapping modes. [Asana](https://app.asana.com/1/5557457880942/project/1207589627900678/task/1220146536430604?focus=true)
 ## Current Release
 ### 0.249.0
 **Release Date:** Sun Dec 13 16:37:59 UTC 2026

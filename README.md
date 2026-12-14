@@ -215,25 +215,24 @@ reach the local login form.
 
 ### Optional deployment-administrator role mapping
 
-The default remains local Grafana authorization with Viewer for new users.
-Set `grafana.auth.genericOAuth.deploymentAdminRole.enabled: true` to map
-root Analytics `skylight-admin` grants to Grafana organization Admin. At
-startup, the managed flow resolves numeric organization/project IDs from the
-same HTTPS root tenant-info response as the client ID, even with a configured
-static client ID. Missing or ambiguous identities fail bounded discovery.
+Managed PCA OAuth requires a user owned by the root organization with an
+exact `skylight-admin` grant for that organization in the root Analytics
+project. Grafana checks authenticated Zitadel UserInfo on every managed
+OAuth sign-in, regardless of the role mapping setting. A missing or
+mismatched claim denies login.
+The managed flow discovers the organization and project IDs from HTTPS
+root tenant-info. The manual Swarm renderer supplies the verified IDs
+alongside the static client ID.
 
-The image requests project-scoped roles and evaluates the exact project,
-role and root organization keys from authenticated UserInfo. Other tenants,
-projects, roles and missing claims remain Viewer. No display-name, email or
-legacy unscoped-role matching grants administration. ID-token claims remain
-disabled, and this option never grants server-wide GrafanaAdmin privileges.
-It does not alter the exporter service account.
+Set `grafana.auth.genericOAuth.deploymentAdminRole.enabled: true` to assign
+organization Admin on sign-in. With mapping disabled, eligible users keep
+their local Grafana organization roles and new users default to Viewer.
+The exporter keeps its separate service account role. Server-wide
+GrafanaAdmin assignment stays disabled.
 
-Roles synchronize on OAuth login, including promotion and demotion of
-existing users. Removing a grant does not invalidate existing Grafana sessions;
-terminate them separately when immediate revocation is required. Turning this
-option off resumes local role management; it does not undo prior promotions.
-Review existing Admin memberships before reverting to the default mode.
+Removing the `skylight-admin` grant denies the next OAuth sign-in. Terminate
+existing Grafana sessions separately when immediate revocation is required.
+Review existing Admin memberships before switching to local role management.
 See `tests/BROWSER_ACCEPTANCE.md` for the live role and revocation matrix.
 
 The chart derives Zitadel's HTTPS end-session endpoint and the exact registered

@@ -39,7 +39,7 @@ class BrowserContractTests(unittest.TestCase):
                 run_oidc(browser, target)
             browser.new_context.assert_not_called()
 
-    def test_role_assertion_rejects_unexpected_privileges_and_missing_demotion(self):
+    def test_role_assertion_rejects_unexpected_privileges_and_roles(self):
         for role in ("Admin", "Viewer"):
             check_grafana_role({"isGrafanaAdmin": False}, [{"role": role}], role)
             for server_admin, organizations in ((True, [{"role": role}]), (False, []),
@@ -47,17 +47,25 @@ class BrowserContractTests(unittest.TestCase):
                 with self.subTest(role=role), self.assertRaises(AssertionError):
                     check_grafana_role({"isGrafanaAdmin": server_admin}, organizations, role)
 
-    def test_role_matrix_keeps_the_default_viewer_mode_and_checks_demotion(self):
+    def test_role_matrix_denies_non_admins_and_revoked_admins_in_both_modes(self):
         self.assertEqual(role_targets({"grafana_login": "legacy"}), [{"grafana_login": "legacy"}])
         names = ("administrator", "viewer", "other-organization", "other-project", "revoked-administrator")
         target = {"role_mapping_cases": {name: {
             "grafana_login": "admin" if name in ("administrator", "revoked-administrator") else name,
             "storage_state": name + ".json"} for name in names}}
-        self.assertEqual([case["expected_org_role"] for case in role_targets(target)],
-                         ["Admin", "Viewer", "Viewer", "Viewer"])
-        demoted, = role_targets(target, "revoked-administrator")
-        self.assertEqual(demoted["grafana_login"], "admin")
-        self.assertEqual(demoted["expected_org_role"], "Viewer")
+        for expected_role in ("Admin", "Viewer"):
+            with self.subTest(expected_role=expected_role):
+                # The default matrix expects Admin. Mapping OFF can expect Viewer.
+                if expected_role == "Viewer":
+                    target["expected_org_role"] = expected_role
+                administrator, non_admin, other_organization, other_project = role_targets(target)
+                self.assertEqual(administrator["expected_org_role"], expected_role)
+                self.assertFalse(administrator["expect_admission_denied"])
+                for denied in (non_admin, other_organization, other_project):
+                    self.assertTrue(denied["expect_admission_denied"])
+                revoked, = role_targets(target, "revoked-administrator")
+                self.assertEqual(revoked["grafana_login"], "admin")
+                self.assertTrue(revoked["expect_admission_denied"])
         target["role_mapping_cases"]["revoked-administrator"]["grafana_login"] = "another-user"
         with self.assertRaises(AssertionError):
             role_targets(target)
@@ -167,30 +175,33 @@ class BrowserContractTests(unittest.TestCase):
                               (ROOT, "/grafana/login/generic_oauth")], ROOT, ROOT, ISSUER)
 
     def test_authorization_requires_exact_root_callback_and_secure_cookie(self):
+        project_id = "200"
+        scopes = ("openid profile email urn:zitadel:iam:user:resourceowner "
+                  "urn:zitadel:iam:org:projects:roles "
+                  f"urn:zitadel:iam:org:project:id:{project_id}:aud")
         query = {"client_id": "public", "redirect_uri": ROOT + "/grafana/login/generic_oauth",
                  "response_type": "code", "code_challenge_method": "S256",
-                 "code_challenge": "x" * 43, "state": "ephemeral-test-state"}
+                 "code_challenge": "x" * 43, "state": "ephemeral-test-state", "scope": scopes}
         cookie = {"name": "oauth_state", "domain": "root.example.test",
                   "secure": True, "httpOnly": True, "sameSite": "Lax"}
         check_authorization(ISSUER + "/oauth/v2/authorize?" + urlencode(query),
-                            [cookie], ROOT, ISSUER, "public")
-        role_scopes = "urn:zitadel:iam:org:projects:roles urn:zitadel:iam:org:project:id:200:aud"
-        check_authorization(ISSUER + "/oauth/v2/authorize?" + urlencode(dict(query, scope=role_scopes)),
-                            [cookie], ROOT, ISSUER, "public", "200")
-        for scopes in ("openid profile email", role_scopes.replace("200", "999")):
-            with self.subTest(scopes=scopes), self.assertRaises(AssertionError):
-                check_authorization(ISSUER + "/oauth/v2/authorize?" + urlencode(dict(query, scope=scopes)),
-                                    [cookie], ROOT, ISSUER, "public", "200")
+                            [cookie], ROOT, ISSUER, "public", project_id)
+        for invalid_scopes in ("openid profile email", scopes.replace(f":{project_id}:", ":999:"),
+                               scopes.replace("urn:zitadel:iam:user:resourceowner", ""),
+                               scopes.replace("urn:zitadel:iam:org:projects:roles", "")):
+            with self.subTest(scopes=invalid_scopes), self.assertRaises(AssertionError):
+                check_authorization(ISSUER + "/oauth/v2/authorize?" + urlencode(dict(query, scope=invalid_scopes)),
+                                    [cookie], ROOT, ISSUER, "public", project_id)
         for key, value in (("domain", ".example.test"), ("secure", False),
                            ("httpOnly", False), ("sameSite", "Strict")):
             with self.subTest(key=key), self.assertRaises(AssertionError):
                 check_authorization(ISSUER + "/oauth/v2/authorize?" + urlencode(query),
-                                    [dict(cookie, **{key: value})], ROOT, ISSUER, "public")
+                                    [dict(cookie, **{key: value})], ROOT, ISSUER, "public", project_id)
         for key, value in (("client_id", "other"), ("code_challenge_method", "plain"),
                            ("redirect_uri", "https://child.example.test/grafana/login/generic_oauth")):
             with self.subTest(key=key), self.assertRaises(AssertionError):
                 check_authorization(ISSUER + "/oauth/v2/authorize?" + urlencode(dict(query, **{key: value})),
-                                    [cookie], ROOT, ISSUER, "public")
+                                    [cookie], ROOT, ISSUER, "public", project_id)
 
     def test_state_rejects_existing_grafana_session_and_insecure_permissions(self):
         with tempfile.TemporaryDirectory() as directory:

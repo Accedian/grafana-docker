@@ -26,7 +26,7 @@ def provider_state(path):
     return state
 
 
-def check_authorization(url, cookies, root, issuer, client_id, role_project=None):
+def check_authorization(url, cookies, root, issuer, client_id, project_id):
     query = parse_qs(urlsplit(url).query)
     assert origin(url) == issuer, "unexpected authorization provider"
     assert query.get("client_id") == [client_id], "unexpected public client"
@@ -35,11 +35,10 @@ def check_authorization(url, cookies, root, issuer, client_id, role_project=None
     assert query.get("code_challenge_method") == ["S256"]
     assert len(query.get("code_challenge", [""])[0]) >= 43
     assert query.get("state"), "missing OAuth state"
-    if role_project is not None:
-        assert len(query.get("scope", [])) == 1, "missing or ambiguous role scopes"
-        scopes = set(query["scope"][0].split())
-        assert {f"urn:zitadel:iam:org:project:id:{role_project}:aud",
-                "urn:zitadel:iam:org:projects:roles"} <= scopes, "missing role scopes"
+    assert len(query.get("scope", [])) == 1, "missing or ambiguous OAuth scopes"
+    scopes = set(query["scope"][0].split())
+    assert {"urn:zitadel:iam:user:resourceowner", f"urn:zitadel:iam:org:project:id:{project_id}:aud",
+            "urn:zitadel:iam:org:projects:roles"} <= scopes, "missing deployment membership scopes"
     state = [c for c in cookies if c["name"] == "oauth_state"]
     assert len(state) == 1, "root OAuth state cookie missing or ambiguous"
     cookie, = state
@@ -126,16 +125,13 @@ def run_oidc(browser, target):
             clients = [c for c in attributes["zitadelConfig"]["clients"] if c["name"] == "pca-grafana-pkce"]
             assert len(clients) == 1 and clients[0]["appId"] and clients[0]["clientId"]
             client_id = clients[0]["clientId"]
-            role_project = None
-            if "expected_org_role" in target:
-                projects = [p for p in attributes["zitadelConfig"]["projects"]
-                            if p["name"] == "Analytics"]
-                assert len(projects) == 1 and projects[0]["projectId"]
-                role_project = projects[0]["projectId"]
+            projects = [p for p in attributes["zitadelConfig"]["projects"] if p["name"] == "Analytics"]
+            assert len(projects) == 1 and projects[0]["projectId"]
+            project_id = projects[0]["projectId"]
             if "client_id" in target:
                 assert client_id == target["client_id"]
             page = context.new_page()
-            paths, authorization = [], []
+            paths, authorization, callbacks_with_code = [], [], []
 
             def inspect(request):
                 if not request.is_navigation_request() or request.frame != page.main_frame:
@@ -145,11 +141,20 @@ def run_oidc(browser, target):
                 if parsed.path == "/oauth/v2/authorize":
                     # Discard state/code values immediately; never log the raw URL.
                     check_authorization(request.url, context.cookies(root + "/grafana/"),
-                                        root, issuer, client_id, role_project)
+                                        root, issuer, client_id, project_id)
                     authorization.append(True)
+                if parsed.path == "/grafana/login/generic_oauth" and parse_qs(parsed.query).get("code"):
+                    callbacks_with_code.append(origin(request.url))
 
             page.on("request", inspect)
             page.goto(entry, wait_until="domcontentloaded")
+            if target.get("expect_admission_denied"):
+                assert authorization and origin(root) in callbacks_with_code
+                check_navigation(paths, entry, root, issuer)
+                user = context.request.get(root + "/grafana/api/user", max_redirects=0)
+                assert user.status == 401, "ineligible user obtained a Grafana session"
+                print("PASS: Grafana denied the ineligible OAuth login")
+                continue
             # Do not accept a login form or just a successful redirect as proof of login.
             page.wait_for_function("window.grafanaBootData?.user?.isSignedIn === true")
             assert origin(page.url) == origin(root)
@@ -205,14 +210,15 @@ def role_targets(target, selected=None):
              "revoked-administrator"}
     assert set(cases) == names, "configure the complete role-mapping matrix"
     assert cases["administrator"]["grafana_login"] == cases["revoked-administrator"]["grafana_login"], \
-        "demotion must exercise the previously promoted administrator"
+        "revocation must exercise the same administrator identity"
     assert len({cases[name]["grafana_login"] for name in names - {"revoked-administrator"}}) == 4
     for case in cases.values():
         assert case["grafana_login"] and case["storage_state"]
     assert selected is None or selected in names
     chosen = [selected] if selected else ["administrator", "viewer", "other-organization", "other-project"]
     return [dict(target, **{key: cases[name][key] for key in ("grafana_login", "storage_state")},
-                 expected_org_role="Admin" if name == "administrator" else "Viewer")
+                 expect_admission_denied=name != "administrator",
+                 expected_org_role=target.get("expected_org_role", "Admin"))
             for name in chosen]
 
 
