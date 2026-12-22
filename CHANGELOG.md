@@ -1,3 +1,4 @@
+* Fix - Allow trusted callers to reach Grafana through the Linkerd inbound proxy. [Asana](https://app.asana.com/1/5557457880942/project/1211126781333541/task/1221746437199098)
 ## Current Release
 ### 0.250.0
 **Release Date:** Mon Dec 14 08:58:03 UTC 2026
