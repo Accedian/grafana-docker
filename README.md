@@ -65,6 +65,31 @@ http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
 For a self-contained local demonstration of the SLA Report Generator dashboard,
 see [`examples/sla-report-generator`](examples/sla-report-generator/README.md).
 
+### Platform Metrics Export core-v1 profile
+
+The [core-v1 manifest](profiles/core-v1.json) lists the 171 Prometheus metric
+names used by the six Kubernetes customer dashboards, including five recording
+rule outputs. It records the source dashboard revision and the Crosswork
+Assurance release.
+
+```bash
+python3 render_metrics_profile.py
+```
+
+The renderer prints the release-tagged KPI reference as JSON. Use its
+`writeRelabelConfigs` array under the intended Prometheus Operator
+`spec.remoteWrite[]` entry.
+
+The December 21, 2026 census of a three-node Embedded Cluster recorded 3,345
+active metric names and scrape intervals of 15s and 30s. Profile-specific series
+count and sample rate are `null` pending live measurement.
+
+Run the profile tests from the repository root.
+
+```bash
+python3 -B -m unittest discover -s tests -p test_metrics_profile.py
+```
+
 ## Configuring your Grafana container
 
 All options defined in conf/grafana.ini can be overriden using environment
