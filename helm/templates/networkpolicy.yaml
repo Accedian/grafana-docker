@@ -60,4 +60,9 @@ spec:
       ports:
         - protocol: TCP
           port: http
+        {{- if dig "linkerd" "enabled" false (.Values.global | default dict) }}
+        # Meshed callers reach the Linkerd inbound proxy first.
+        - protocol: TCP
+          port: 4143
+        {{- end }}
 {{- end }}
